@@ -26,9 +26,21 @@ particular ship, terminal or trade.
 | Leg duration | 3 days | One market interval and one leg. |
 
 The actual model result with these inputs is about 4,250 kmol/day of vapour generated for
-a 4,000,000 kmol cargo, or about 0.11% per day. The demonstration legs are straight lines
-between illustrative positions for Ras Laffan, a diversion point and the consuming hubs
-Dahej and Kochi. Weather, currents, canal routing and port time are not modelled.
+a 4,000,000 kmol cargo, or about 0.11% per day. Core legs are labels and durations, not
+geography. Weather, currents, canal routing and port time are not modelled by the core.
+
+## Fleet interface geography
+
+The fleet map's land comes from Natural Earth 1:50m land (public domain). Routes are generated
+offline on a navigable-water grid and checked in Web Mercator against those same polygons;
+committed sea legs are in `app/data/routes.json`. Straits are represented by curated sea waypoints.
+Suez and Panama are registered canal edges through curated channels with dated rule snapshots in
+`app/data/canals.json`; see `docs/canals.md` for sources and limits. Pilotage, booking, queues,
+traffic separation, weather and currents are not modelled. Routes are for display and are not
+navigation data.
+
+The fleet's ships, positions, cargo records, optionality and quotes are synthetic. No vessel,
+cargo or price in the fleet interface is an observation.
 
 ## Market
 
@@ -47,6 +59,6 @@ gives the same voyage.
 
 ## What is not sourced
 
-The prices, the route, the ship and the cargo are simulated. No result in the
-demonstration is a trading recommendation or a project valuation. The component
-properties and equilibrium calculations come from the pinned Azoth revision.
+The prices, routes, ships and cargoes are simulated. No result in the demonstration is a
+trading recommendation or a project valuation. The component properties and equilibrium
+calculations come from the pinned Azoth revision.

@@ -1,0 +1,841 @@
+{
+  "nodes": {
+    "ras_laffan": {
+      "name": "Ras Laffan",
+      "country": "Qatar",
+      "kind": "port",
+      "coordinates": [
+        51.9,
+        25.95
+      ]
+    },
+    "dahej": {
+      "name": "Dahej",
+      "country": "India",
+      "kind": "port",
+      "coordinates": [
+        72.0,
+        21.05
+      ]
+    },
+    "kochi": {
+      "name": "Kochi",
+      "country": "India",
+      "kind": "port",
+      "coordinates": [
+        75.8,
+        9.8
+      ]
+    },
+    "sabine_pass": {
+      "name": "Sabine Pass",
+      "country": "United States",
+      "kind": "port",
+      "coordinates": [
+        -93.7,
+        29.4
+      ]
+    },
+    "corpus_christi": {
+      "name": "Corpus Christi",
+      "country": "United States",
+      "kind": "port",
+      "coordinates": [
+        -97.0,
+        27.5
+      ]
+    },
+    "lake_charles": {
+      "name": "Lake Charles",
+      "country": "United States",
+      "kind": "port",
+      "coordinates": [
+        -93.2,
+        29.6
+      ]
+    },
+    "cove_point": {
+      "name": "Cove Point",
+      "country": "United States",
+      "kind": "port",
+      "coordinates": [
+        -75.8,
+        37.8
+      ]
+    },
+    "freeport": {
+      "name": "Freeport",
+      "country": "United States",
+      "kind": "port",
+      "coordinates": [
+        -95.1,
+        28.5
+      ]
+    },
+    "trinidad": {
+      "name": "Point Fortin",
+      "country": "Trinidad and Tobago",
+      "kind": "port",
+      "coordinates": [
+        -60.8,
+        10.2
+      ]
+    },
+    "bonny": {
+      "name": "Bonny",
+      "country": "Nigeria",
+      "kind": "port",
+      "coordinates": [
+        7.0,
+        3.8
+      ]
+    },
+    "rotterdam": {
+      "name": "Rotterdam",
+      "country": "Netherlands",
+      "kind": "port",
+      "coordinates": [
+        3.7,
+        52.1
+      ]
+    },
+    "zeebrugge": {
+      "name": "Zeebrugge",
+      "country": "Belgium",
+      "kind": "port",
+      "coordinates": [
+        2.8,
+        51.6
+      ]
+    },
+    "montoir": {
+      "name": "Montoir",
+      "country": "France",
+      "kind": "port",
+      "coordinates": [
+        -2.8,
+        47.2
+      ]
+    },
+    "barcelona": {
+      "name": "Barcelona",
+      "country": "Spain",
+      "kind": "port",
+      "coordinates": [
+        2.6,
+        41.1
+      ]
+    },
+    "klaipeda": {
+      "name": "Klaipeda",
+      "country": "Lithuania",
+      "kind": "port",
+      "coordinates": [
+        20.7,
+        55.7
+      ]
+    },
+    "incheon": {
+      "name": "Incheon",
+      "country": "South Korea",
+      "kind": "port",
+      "coordinates": [
+        126.2,
+        37.0
+      ]
+    },
+    "shanghai": {
+      "name": "Shanghai",
+      "country": "China",
+      "kind": "port",
+      "coordinates": [
+        122.4,
+        31.0
+      ]
+    },
+    "ningbo": {
+      "name": "Ningbo",
+      "country": "China",
+      "kind": "port",
+      "coordinates": [
+        122.4,
+        29.5
+      ]
+    },
+    "tokyo": {
+      "name": "Tokyo Bay",
+      "country": "Japan",
+      "kind": "port",
+      "coordinates": [
+        140.4,
+        34.9
+      ]
+    },
+    "gladstone": {
+      "name": "Gladstone",
+      "country": "Australia",
+      "kind": "port",
+      "coordinates": [
+        151.8,
+        -23.7
+      ]
+    },
+    "dampier": {
+      "name": "Dampier",
+      "country": "Australia",
+      "kind": "port",
+      "coordinates": [
+        116.2,
+        -20.3
+      ]
+    },
+    "gulf_of_oman": {
+      "name": "Gulf of Oman",
+      "country": "",
+      "kind": "junction",
+      "coordinates": [
+        59.25,
+        23.0
+      ]
+    },
+    "south_china_sea": {
+      "name": "South China Sea",
+      "country": "",
+      "kind": "junction",
+      "coordinates": [
+        114.0,
+        15.0
+      ]
+    },
+    "south_of_sri_lanka": {
+      "name": "South of Sri Lanka",
+      "country": "",
+      "kind": "junction",
+      "coordinates": [
+        80.5,
+        4.5
+      ]
+    },
+    "gibraltar_west": {
+      "name": "West of Gibraltar",
+      "country": "",
+      "kind": "junction",
+      "coordinates": [
+        -7.0,
+        35.5
+      ]
+    },
+    "cape_south": {
+      "name": "Cape of Good Hope",
+      "country": "",
+      "kind": "junction",
+      "coordinates": [
+        18.5,
+        -36.0
+      ]
+    },
+    "mid_atlantic": {
+      "name": "Mid-Atlantic",
+      "country": "",
+      "kind": "junction",
+      "coordinates": [
+        -30.0,
+        35.0
+      ]
+    },
+    "north_atlantic": {
+      "name": "North Atlantic",
+      "country": "",
+      "kind": "junction",
+      "coordinates": [
+        -20.0,
+        45.0
+      ]
+    },
+    "hormuz_a": {
+      "name": "Strait of Hormuz",
+      "country": "",
+      "kind": "waypoint",
+      "coordinates": [
+        56.0,
+        26.4
+      ]
+    },
+    "hormuz_b": {
+      "name": "Strait of Hormuz",
+      "country": "",
+      "kind": "waypoint",
+      "coordinates": [
+        56.6,
+        26.2
+      ]
+    },
+    "hormuz_c": {
+      "name": "Gulf of Oman approach",
+      "country": "",
+      "kind": "waypoint",
+      "coordinates": [
+        57.2,
+        25.6
+      ]
+    },
+    "kattegat": {
+      "name": "Kattegat",
+      "country": "",
+      "kind": "waypoint",
+      "coordinates": [
+        11.5,
+        57.2
+      ]
+    },
+    "oresund_n": {
+      "name": "Oresund",
+      "country": "",
+      "kind": "waypoint",
+      "coordinates": [
+        12.1,
+        56.6
+      ]
+    },
+    "oresund_s": {
+      "name": "Oresund",
+      "country": "",
+      "kind": "waypoint",
+      "coordinates": [
+        12.8,
+        55.6
+      ]
+    },
+    "baltic_w": {
+      "name": "Baltic approach",
+      "country": "",
+      "kind": "waypoint",
+      "coordinates": [
+        13.4,
+        54.9
+      ]
+    },
+    "hormuz_mid": {
+      "name": "Strait of Hormuz",
+      "country": "",
+      "kind": "waypoint",
+      "coordinates": [
+        56.4,
+        26.4
+      ]
+    },
+    "kattegat_s": {
+      "name": "Kattegat",
+      "country": "",
+      "kind": "waypoint",
+      "coordinates": [
+        11.8,
+        56.9
+      ]
+    },
+    "oresund_mid": {
+      "name": "Oresund",
+      "country": "",
+      "kind": "waypoint",
+      "coordinates": [
+        12.4,
+        56.3
+      ]
+    },
+    "oresund_mid2": {
+      "name": "Oresund",
+      "country": "",
+      "kind": "waypoint",
+      "coordinates": [
+        12.7,
+        56.0
+      ]
+    },
+    "oresund_s2": {
+      "name": "Oresund",
+      "country": "",
+      "kind": "waypoint",
+      "coordinates": [
+        12.8,
+        55.4
+      ]
+    },
+    "oresund_s3": {
+      "name": "Oresund",
+      "country": "",
+      "kind": "waypoint",
+      "coordinates": [
+        13.0,
+        55.3
+      ]
+    },
+    "malacca_0": {
+      "name": "Strait of Malacca",
+      "country": "",
+      "kind": "waypoint",
+      "coordinates": [
+        95.0,
+        6.0
+      ]
+    },
+    "malacca_1": {
+      "name": "Strait of Malacca",
+      "country": "",
+      "kind": "waypoint",
+      "coordinates": [
+        98.0,
+        6.0
+      ]
+    },
+    "malacca_2": {
+      "name": "Strait of Malacca",
+      "country": "",
+      "kind": "waypoint",
+      "coordinates": [
+        99.0,
+        5.0
+      ]
+    },
+    "malacca_3": {
+      "name": "Strait of Malacca",
+      "country": "",
+      "kind": "waypoint",
+      "coordinates": [
+        100.0,
+        4.0
+      ]
+    },
+    "malacca_4": {
+      "name": "Strait of Malacca",
+      "country": "",
+      "kind": "waypoint",
+      "coordinates": [
+        101.0,
+        3.0
+      ]
+    },
+    "malacca_5": {
+      "name": "Strait of Malacca",
+      "country": "",
+      "kind": "waypoint",
+      "coordinates": [
+        102.0,
+        2.2
+      ]
+    },
+    "malacca_6": {
+      "name": "Strait of Malacca",
+      "country": "",
+      "kind": "waypoint",
+      "coordinates": [
+        103.0,
+        1.6
+      ]
+    },
+    "malacca_7": {
+      "name": "Strait of Malacca",
+      "country": "",
+      "kind": "waypoint",
+      "coordinates": [
+        104.0,
+        1.2
+      ]
+    },
+    "malacca_8": {
+      "name": "Strait of Malacca",
+      "country": "",
+      "kind": "waypoint",
+      "coordinates": [
+        105.0,
+        2.0
+      ]
+    },
+    "suez_south": {
+      "name": "Suez South",
+      "country": "",
+      "kind": "canal_gate",
+      "coordinates": [
+        32.8,
+        29.0
+      ]
+    },
+    "suez_north": {
+      "name": "Suez North",
+      "country": "",
+      "kind": "canal_gate",
+      "coordinates": [
+        32.3,
+        31.32
+      ]
+    },
+    "panama_atlantic": {
+      "name": "Panama Atlantic",
+      "country": "",
+      "kind": "canal_gate",
+      "coordinates": [
+        -79.93,
+        9.42
+      ]
+    },
+    "panama_pacific": {
+      "name": "Panama Pacific",
+      "country": "",
+      "kind": "canal_gate",
+      "coordinates": [
+        -79.5,
+        8.84
+      ]
+    },
+    "bab_0": {
+      "name": "Bab el-Mandeb",
+      "country": "",
+      "kind": "waypoint",
+      "coordinates": [
+        43.0,
+        14.0
+      ]
+    },
+    "bab_1": {
+      "name": "Bab el-Mandeb",
+      "country": "",
+      "kind": "waypoint",
+      "coordinates": [
+        43.2,
+        13.6
+      ]
+    },
+    "bab_2": {
+      "name": "Bab el-Mandeb",
+      "country": "",
+      "kind": "waypoint",
+      "coordinates": [
+        43.2,
+        13.2
+      ]
+    },
+    "bab_3": {
+      "name": "Bab el-Mandeb",
+      "country": "",
+      "kind": "waypoint",
+      "coordinates": [
+        43.3,
+        13.0
+      ]
+    },
+    "bab_4": {
+      "name": "Bab el-Mandeb",
+      "country": "",
+      "kind": "waypoint",
+      "coordinates": [
+        43.4,
+        12.8
+      ]
+    },
+    "bab_5": {
+      "name": "Bab el-Mandeb",
+      "country": "",
+      "kind": "waypoint",
+      "coordinates": [
+        43.5,
+        12.6
+      ]
+    },
+    "bab_6": {
+      "name": "Bab el-Mandeb",
+      "country": "",
+      "kind": "waypoint",
+      "coordinates": [
+        44.0,
+        12.6
+      ]
+    },
+    "bab_7": {
+      "name": "Bab el-Mandeb",
+      "country": "",
+      "kind": "waypoint",
+      "coordinates": [
+        44.5,
+        12.6
+      ]
+    },
+    "bab_8": {
+      "name": "Bab el-Mandeb",
+      "country": "",
+      "kind": "waypoint",
+      "coordinates": [
+        45.0,
+        12.2
+      ]
+    }
+  },
+  "legs": [
+    [
+      "ras_laffan",
+      "gulf_of_oman"
+    ],
+    [
+      "gulf_of_oman",
+      "dahej"
+    ],
+    [
+      "gulf_of_oman",
+      "kochi"
+    ],
+    [
+      "dahej",
+      "ras_laffan"
+    ],
+    [
+      "ras_laffan",
+      "south_china_sea"
+    ],
+    [
+      "south_china_sea",
+      "incheon"
+    ],
+    [
+      "south_china_sea",
+      "shanghai"
+    ],
+    [
+      "south_china_sea",
+      "ningbo"
+    ],
+    [
+      "south_china_sea",
+      "tokyo"
+    ],
+    [
+      "shanghai",
+      "ras_laffan"
+    ],
+    [
+      "ras_laffan",
+      "gibraltar_west"
+    ],
+    [
+      "gibraltar_west",
+      "rotterdam"
+    ],
+    [
+      "gibraltar_west",
+      "barcelona"
+    ],
+    [
+      "rotterdam",
+      "ras_laffan"
+    ],
+    [
+      "ras_laffan",
+      "south_of_sri_lanka"
+    ],
+    [
+      "south_of_sri_lanka",
+      "shanghai"
+    ],
+    [
+      "south_of_sri_lanka",
+      "ningbo"
+    ],
+    [
+      "south_of_sri_lanka",
+      "kochi"
+    ],
+    [
+      "sabine_pass",
+      "mid_atlantic"
+    ],
+    [
+      "mid_atlantic",
+      "rotterdam"
+    ],
+    [
+      "mid_atlantic",
+      "barcelona"
+    ],
+    [
+      "mid_atlantic",
+      "zeebrugge"
+    ],
+    [
+      "mid_atlantic",
+      "montoir"
+    ],
+    [
+      "mid_atlantic",
+      "klaipeda"
+    ],
+    [
+      "rotterdam",
+      "sabine_pass"
+    ],
+    [
+      "corpus_christi",
+      "mid_atlantic"
+    ],
+    [
+      "montoir",
+      "corpus_christi"
+    ],
+    [
+      "sabine_pass",
+      "north_atlantic"
+    ],
+    [
+      "north_atlantic",
+      "montoir"
+    ],
+    [
+      "north_atlantic",
+      "klaipeda"
+    ],
+    [
+      "north_atlantic",
+      "rotterdam"
+    ],
+    [
+      "montoir",
+      "sabine_pass"
+    ],
+    [
+      "freeport",
+      "mid_atlantic"
+    ],
+    [
+      "barcelona",
+      "freeport"
+    ],
+    [
+      "trinidad",
+      "north_atlantic"
+    ],
+    [
+      "north_atlantic",
+      "barcelona"
+    ],
+    [
+      "barcelona",
+      "trinidad"
+    ],
+    [
+      "gladstone",
+      "south_china_sea"
+    ],
+    [
+      "tokyo",
+      "gladstone"
+    ],
+    [
+      "dampier",
+      "south_china_sea"
+    ],
+    [
+      "tokyo",
+      "dampier"
+    ],
+    [
+      "bonny",
+      "cape_south"
+    ],
+    [
+      "cape_south",
+      "rotterdam"
+    ],
+    [
+      "cape_south",
+      "shanghai"
+    ],
+    [
+      "shanghai",
+      "bonny"
+    ],
+    [
+      "cove_point",
+      "north_atlantic"
+    ],
+    [
+      "montoir",
+      "cove_point"
+    ],
+    [
+      "zeebrugge",
+      "ras_laffan"
+    ],
+    [
+      "kochi",
+      "ras_laffan"
+    ],
+    [
+      "barcelona",
+      "trinidad"
+    ],
+    [
+      "incheon",
+      "dampier"
+    ],
+    [
+      "gulf_of_oman",
+      "suez_south"
+    ],
+    [
+      "suez_south",
+      "south_of_sri_lanka"
+    ],
+    [
+      "suez_north",
+      "gibraltar_west"
+    ],
+    [
+      "suez_north",
+      "barcelona"
+    ],
+    [
+      "mid_atlantic",
+      "gibraltar_west"
+    ],
+    [
+      "north_atlantic",
+      "gibraltar_west"
+    ],
+    [
+      "sabine_pass",
+      "panama_atlantic"
+    ],
+    [
+      "freeport",
+      "panama_atlantic"
+    ],
+    [
+      "cove_point",
+      "panama_atlantic"
+    ],
+    [
+      "panama_pacific",
+      "shanghai"
+    ],
+    [
+      "panama_pacific",
+      "incheon"
+    ],
+    [
+      "panama_pacific",
+      "ningbo"
+    ],
+    [
+      "panama_pacific",
+      "tokyo"
+    ],
+    [
+      "panama_pacific",
+      "gladstone"
+    ],
+    [
+      "sabine_pass",
+      "cape_south"
+    ],
+    [
+      "freeport",
+      "cape_south"
+    ]
+  ]
+}

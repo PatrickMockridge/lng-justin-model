@@ -1,211 +1,125 @@
 <!doctype html>
 <html lang="en">
-<head>
-  <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="color-scheme" content="light dark">
-  <title>Justin — LNG cargo value</title>
-  <link rel="icon" href="./favicon.svg" type="image/svg+xml">
-  <link rel="stylesheet" href="./styles.css">
-</head>
-<body>
-  <div id="app" class="viz-root">
-    <header class="topbar">
-      <div>
-        <p class="eyebrow">Simulated voyage</p>
-        <h1>Justin <span>LNG cargo value</span></h1>
-        <p class="standfirst">One cargo crossing. Boil-off accumulates in the tanks, the market resolves at the diversion point, and the value of keeping a destination open is priced before and after the reveal. All values come from one Rust core compiled to WebAssembly.</p>
-      </div>
-      <div class="topbar-meta">
-        <span class="pill">AGPL-3.0-only</span>
-        <span class="pill">Physics from Azoth</span>
-      </div>
-    </header>
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; worker-src 'self' blob:; connect-src 'self'; font-src 'self'; object-src 'none'; base-uri 'self'"
+    />
+    <meta name="color-scheme" content="dark" />
+    <title>LNG fleet · Justin model</title>
+    <link rel="icon" href="./favicon.svg" />
+    <link rel="stylesheet" href="./vendor/maplibre-gl.css" />
+    <link rel="stylesheet" href="./styles.css" />
+  </head>
+  <body>
+    <div class="app-shell">
+      <header class="topbar">
+        <a class="brand" href="#/" aria-label="LNG fleet overview">
+          <span class="brand-mark" aria-hidden="true">
+            <span></span><span></span><span></span>
+          </span>
+          <span class="brand-copy">
+            <span class="brand-name">JUSTIN</span>
+            <span class="brand-sub">LNG fleet</span>
+          </span>
+        </a>
 
-    <main class="layout">
-      <section class="card map-card" aria-labelledby="map-heading">
-        <div class="card-head">
-          <div>
-            <h2 id="map-heading">Voyage and market</h2>
-            <p class="card-sub" id="map-sub">Loading the simulated voyage…</p>
-          </div>
-          <div class="segmented" role="group" aria-label="Map view">
-            <button type="button" class="seg" id="view-route" aria-pressed="true">Route</button>
-            <button type="button" class="seg" id="view-world" aria-pressed="false">World</button>
-          </div>
+        <div class="feed-strip">
+          <span class="feed-pill" id="feed-pill" data-status="waiting">
+            <span class="feed-dot" aria-hidden="true"></span>
+            <span id="feed-label">Simulated feed</span>
+          </span>
+          <span class="feed-clock mono" id="feed-clock">Waiting for feed</span>
+          <span class="rate-chip mono" id="feed-rate">—</span>
+          <span class="feed-age" id="feed-age">Waiting for data</span>
         </div>
-        <div class="map-wrap">
-          <svg id="map" viewBox="0 0 1000 500" role="img" aria-labelledby="map-title map-desc">
-            <title id="map-title">World map with the cargo route</title>
-            <desc id="map-desc">A production hub, a diversion point and two consuming hubs, with the ship on the selected voyage.</desc>
-          </svg>
-          <div class="map-loading" id="map-loading" hidden>
-            <span class="spinner" aria-hidden="true"></span>
-            <span id="map-loading-text">Valuing cargo…</span>
-          </div>
-        </div>
-        <div class="legend" aria-label="Map legend">
-          <span class="legend-item"><svg viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="4.5" class="lg-production"/></svg>Production hub</span>
-          <span class="legend-item"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 2.2 13.8 8 8 13.8 2.2 8Z" class="lg-consumer"/></svg>Consuming hub</span>
-          <span class="legend-item"><svg viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="4.5" class="lg-junction"/></svg>Diversion point</span>
-          <span class="legend-item"><svg viewBox="0 0 24 8" aria-hidden="true"><line x1="1" y1="4" x2="23" y2="4" class="lg-selected"/></svg>Selected voyage</span>
-          <span class="legend-item"><svg viewBox="0 0 24 8" aria-hidden="true"><line x1="1" y1="4" x2="23" y2="4" class="lg-available"/></svg>Available voyage</span>
-          <span class="legend-item"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 1.5 12 13 8 10.5 4 13Z" class="lg-ship"/></svg>Ship</span>
-        </div>
-      </section>
+      </header>
 
-      <aside class="panel">
-        <section class="card state-card" aria-labelledby="state-heading">
-          <div class="card-head">
-            <div>
-              <h2 id="state-heading">Current state</h2>
-              <p class="card-sub" id="state-sub">Loading the simulated voyage…</p>
+      <main class="workspace" id="workspace" data-view="fleet">
+        <aside class="side-panel" id="side-panel">
+          <section class="panel-view fleet-panel" id="fleet-panel" aria-labelledby="fleet-heading">
+            <div class="panel-intro">
+              <p class="eyebrow">Simulated fleet</p>
+              <h1 id="fleet-heading">LNG carriers at sea</h1>
+              <p class="panel-lede">
+                Positions, next ports and cargo state update as the fleet moves. Open a ship for
+                cargo pricing and optionality.
+              </p>
             </div>
-            <span class="status" id="status" role="status" aria-live="polite"></span>
-          </div>
 
-          <div class="tiles">
-            <div class="tile tile-wide">
-              <span class="tile-label">Cargo value</span>
-              <strong class="tile-value" id="value">—</strong>
-              <span class="tile-note" id="value-note">best available action</span>
+            <div class="filters" aria-label="Fleet filters">
+              <label class="search-field">
+                <span class="sr-only">Search by name, IMO or flag</span>
+                <span class="search-icon" aria-hidden="true"></span>
+                <input
+                  id="fleet-search"
+                  type="search"
+                  placeholder="Search name, IMO or flag"
+                  autocomplete="off"
+                />
+              </label>
+              <div class="filter-row">
+                <label>
+                  <span>Status</span>
+                  <select id="filter-status">
+                    <option value="all">Any status</option>
+                    <option value="underway">Under way</option>
+                    <option value="loading">Loading</option>
+                    <option value="discharging">Discharging</option>
+                    <option value="moored">Moored</option>
+                  </select>
+                </label>
+                <label>
+                  <span>Cargo</span>
+                  <select id="filter-cargo">
+                    <option value="all">Any cargo</option>
+                    <option value="available">Available</option>
+                    <option value="locked">Locked</option>
+                    <option value="none">No cargo</option>
+                  </select>
+                </label>
+              </div>
             </div>
-            <div class="tile tile-wide">
-              <span class="tile-label" id="flex-label">Option value</span>
-              <strong class="tile-value" id="flex">—</strong>
-              <span class="tile-note" id="flex-note">against the best fixed destination</span>
-            </div>
-            <div class="tile">
-              <span class="tile-label">Boil-off so far</span>
-              <strong class="tile-value tile-value-small" id="bog">—</strong>
-              <span class="tile-note" id="bog-note">vapour generated</span>
-            </div>
-            <div class="tile">
-              <span class="tile-label">Fuel bought so far</span>
-              <strong class="tile-value tile-value-small" id="fuel">—</strong>
-              <span class="tile-note" id="fuel-note">after cargo vapour</span>
-            </div>
-          </div>
 
-          <p class="selected-line" id="selected-line">—</p>
-          <p class="fineprint" id="value-asof"></p>
+            <div class="list-heading">
+              <span id="fleet-count">Waiting for fleet snapshot</span>
+              <span class="muted">No prices in list</span>
+            </div>
 
-          <div class="decision-panel" id="decision-panel" hidden>
-            <h3>Decision at this point</h3>
-            <p class="decision-note" id="decision-note"></p>
-            <div class="decision-choices" id="decision-choices"></div>
-          </div>
+            <div class="fleet-list" id="fleet-list" aria-live="off"></div>
+            <p class="fleet-empty" id="fleet-empty" hidden>
+              No vessels match those filters.
+            </p>
 
-          <div class="playback" role="group" aria-label="Voyage playback">
-            <button type="button" class="button primary" id="play">Play</button>
-            <button type="button" class="button" id="step">Step</button>
-            <button type="button" class="button" id="value-now">Value now</button>
-            <button type="button" class="button" id="reset">Reset</button>
-            <button type="button" class="button" id="new-outcome">New outcome</button>
-            <label class="speed-control">Speed
-              <select id="speed">
-                <option value="1">1×</option>
-                <option value="2" selected>2×</option>
-                <option value="4">4×</option>
-              </select>
-            </label>
+            <footer class="panel-footer">
+              <span>All vessel, cargo and price data are simulated.</span>
+              <span class="footer-links">
+                <a href="https://github.com/PatrickMockridge/lng-justin-model">Source</a>
+                <a href="https://github.com/PatrickMockridge/lng-justin-model/blob/main/LICENSE">AGPL-3.0-only</a>
+              </span>
+            </footer>
+          </section>
+
+          <section class="panel-view ship-panel" id="ship-panel" aria-label="Ship details" hidden></section>
+        </aside>
+
+        <section class="map-shell" aria-label="Fleet map">
+          <div id="map" role="application" aria-label="World map of simulated LNG carriers"></div>
+          <div class="map-state" id="map-state" hidden></div>
+          <div class="map-key" aria-label="Map key">
+            <span><i class="key-symbol" data-status="underway"></i>Under way</span>
+            <span><i class="key-symbol" data-status="loading"></i>Loading</span>
+            <span><i class="key-symbol" data-status="discharging"></i>Discharging</span>
+            <span><i class="key-line projected"></i>Projected route</span>
+            <span><i class="key-line alternative"></i>Optional route</span>
           </div>
-          <p class="clock" id="clock">—</p>
-          <p class="fineprint" id="commit-note"></p>
         </section>
+      </main>
+    </div>
 
-        <section class="card market-card" aria-labelledby="market-heading">
-          <div class="card-head">
-            <div>
-              <h2 id="market-heading">Simulated market</h2>
-              <p class="card-sub">One destination spread will become known at the diversion point. The operator sails before knowing which one.</p>
-            </div>
-          </div>
-
-          <div class="controls">
-            <label class="control">
-              <span>Spread between hubs <output id="spread-out">—</output></span>
-              <input id="spread" type="range" min="0" max="4" step="0.25" value="3">
-            </label>
-            <label class="control">
-              <span>Pricing weight of A tight <output id="prob-out">—</output></span>
-              <input id="prob" type="range" min="0" max="100" step="5" value="50">
-            </label>
-            <label class="control">
-              <span>Bought fuel price <output id="fuel-out">—</output></span>
-              <input id="fuel-price" type="range" min="0" max="20" step="1" value="10">
-            </label>
-          </div>
-
-          <div class="scenarios" id="scenarios"></div>
-          <p class="fineprint">Controls apply to a new voyage. Changing one resets the ship to the loading port. <span id="seed-out"></span></p>
-        </section>
-
-        <section class="card details-card" aria-labelledby="details-heading">
-          <div class="card-head">
-            <div>
-              <h2 id="details-heading">What the model did</h2>
-              <p class="card-sub">The physical ledger, the actions compared and the counterfactual.</p>
-            </div>
-          </div>
-
-          <details open>
-            <summary>Gas balance since departure</summary>
-            <dl class="ledger">
-              <div><dt>Boil-off generated</dt><dd id="l-bog">—</dd></div>
-              <div><dt>Reliquefied</dt><dd id="l-reliq">—</dd></div>
-              <div><dt>Fuel for reliquefaction</dt><dd id="l-work">—</dd></div>
-              <div><dt>Vented</dt><dd id="l-vent">—</dd></div>
-              <div><dt>Bought fuel energy</dt><dd id="l-bought">—</dd></div>
-              <div><dt>Cargo aboard</dt><dd id="l-arrive">—</dd></div>
-            </dl>
-            <p class="detail-note">No separate boil-off price is supplied. These flows change delivered energy, fuel bought and the cargo value above.</p>
-          </details>
-
-          <details open>
-            <summary>Boil-off value counterfactual</summary>
-            <dl class="ledger">
-              <div><dt>Current cargo value</dt><dd id="b-current">—</dd></div>
-              <div><dt>Restored departure cargo</dt><dd id="b-restored">—</dd></div>
-              <div><dt>Difference</dt><dd id="b-diff">—</dd></div>
-              <div><dt>Material restored</dt><dd id="b-extra">—</dd></div>
-            </dl>
-            <p class="detail-note" id="bog-note-detail">The departure cargo is valued under the same information and remaining choices. The difference is a replacement-value counterfactual, not an additive cost forecast or a boil-off price.</p>
-          </details>
-
-          <details>
-            <summary>Actions considered</summary>
-            <div class="table-wrap">
-              <table class="alternatives" id="alternatives">
-                <thead>
-                  <tr><th scope="col">Voyage</th><th scope="col">Gas handling</th><th scope="col" class="num">Value</th></tr>
-                </thead>
-                <tbody></tbody>
-              </table>
-            </div>
-          </details>
-
-          <details open>
-            <summary>Flexibility breakdown</summary>
-            <div class="table-wrap">
-              <table class="alternatives" id="hub-values">
-                <thead>
-                  <tr><th scope="col">Commitment</th><th scope="col" class="num">Value</th></tr>
-                </thead>
-                <tbody></tbody>
-              </table>
-            </div>
-          </details>
-        </section>
-      </aside>
-    </main>
-
-    <footer class="footer">
-      <span>Simulated data. One Rust core; this page holds no valuation logic. <a href="https://github.com/PatrickMockridge/lng-justin-model">Source</a> · <a href="https://github.com/PatrickMockridge/lng-justin-model/blob/main/LICENSE">AGPL-3.0-only</a>.</span>
-      <span>Physics from <a href="https://github.com/PatrickMockridge/Azoth">Azoth</a> · Land outlines: Natural Earth 1:110m, public domain.</span>
-    </footer>
-  </div>
-
-  <script type="module" src="./main.js"></script>
-</body>
+    <script src="./vendor/maplibre-gl.js"></script>
+    <script type="module" src="./app.js"></script>
+  </body>
 </html>

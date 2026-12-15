@@ -135,4 +135,5 @@ that the value at the start of a committed leg equals the chosen action's value,
 the boil-off counterfactual is the revalued difference between the restored and current
 cargo. A reference-case test over `cases/demo.json` checks the recorded cargo value,
 destination flexibility, boil-off rate, branch outcomes and zero-spread commitment. Rust,
-Python and the browser use the same session and market inputs.
+Python and the WASM binding use the same session and market inputs. The fleet page uses a
+separate simulated feed and does not run this model in its current iteration.

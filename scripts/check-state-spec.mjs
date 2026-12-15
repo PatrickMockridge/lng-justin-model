@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 
 const root = resolve(import.meta.dirname, '..');
-const documentPath = 'docs/state-management.md';
+const documentPath = 'docs/fleet-ui-contract.md';
 const document = readFileSync(resolve(root, documentPath), 'utf8');
 
 const headingIds = [...document.matchAll(/^### ([A-Z]+-\d+) · /gm)].map((match) => match[1]);
@@ -67,4 +67,4 @@ if (errors.length > 0) {
   for (const error of errors) console.error(error);
   process.exit(1);
 }
-console.log(`${headingIds.length} state clauses traced to implementation and tests.`);
+console.log(`${headingIds.length} fleet UI clauses traced to implementation and tests.`);

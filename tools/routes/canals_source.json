@@ -1,0 +1,345 @@
+{
+  "asOf": "2026-12-15",
+  "canals": {
+    "suez": {
+      "id": "suez",
+      "name": "Suez Canal",
+      "gates": [
+        "suez_south",
+        "suez_north"
+      ],
+      "centerline": [
+        [
+          32.8,
+          29.0
+        ],
+        [
+          32.8,
+          29.2
+        ],
+        [
+          32.8,
+          29.4
+        ],
+        [
+          32.77,
+          29.44
+        ],
+        [
+          32.75,
+          29.47
+        ],
+        [
+          32.73,
+          29.5
+        ],
+        [
+          32.71,
+          29.54
+        ],
+        [
+          32.7,
+          29.59
+        ],
+        [
+          32.69,
+          29.63
+        ],
+        [
+          32.68,
+          29.67
+        ],
+        [
+          32.66,
+          29.72
+        ],
+        [
+          32.65,
+          29.76
+        ],
+        [
+          32.64,
+          29.81
+        ],
+        [
+          32.62,
+          29.84
+        ],
+        [
+          32.6,
+          29.88
+        ],
+        [
+          32.58,
+          29.92
+        ],
+        [
+          32.56,
+          29.95
+        ],
+        [
+          32.55,
+          30.15
+        ],
+        [
+          32.5,
+          30.15
+        ],
+        [
+          32.45,
+          30.35
+        ],
+        [
+          32.36,
+          30.55
+        ],
+        [
+          32.32,
+          30.75
+        ],
+        [
+          32.33,
+          30.95
+        ],
+        [
+          32.31,
+          31.1
+        ],
+        [
+          32.3,
+          31.25
+        ],
+        [
+          32.3,
+          31.32
+        ]
+      ],
+      "corridorRadiusDeg": 0.05,
+      "gateExclusionRadiusDeg": 0.12,
+      "ruleSnapshots": [
+        {
+          "id": "suez-2026-02-24",
+          "effectiveFrom": "2026-02-24",
+          "asOf": "2026-12-15",
+          "authority": "Suez Canal Authority",
+          "documents": [
+            {
+              "title": "Rules of Navigation",
+              "provision": "Article 52 and Tables 1-2",
+              "edition": "December 2020",
+              "url": "https://www.suezcanal.gov.eg/FlipPDFDocuments/Rules%20of%20Navigation.pdf"
+            },
+            {
+              "title": "SCA statement on the transit of HUA RUI LONG",
+              "date": "2026-02-24",
+              "url": "https://www.suezcanal.gov.eg/English/MediaCenter/News/Pages/Sca_24-2-2026.aspx"
+            }
+          ],
+          "notes": "Article 52 gives 400 m length, 68 m air draught and a beam-dependent draught table; the February 2026 SCA statement gives 75 m as the normal maximum beam and allows wider special transits by arrangement. Special approval is not assumed here.",
+          "lanes": [
+            {
+              "id": "canal",
+              "name": "Suez Canal",
+              "acceptedVesselTypes": [
+                "lng_carrier"
+              ],
+              "transitHours": 14,
+              "limits": {
+                "lengthOverallM": {
+                  "max": 400
+                },
+                "beamM": {
+                  "max": 75
+                },
+                "airDraughtM": {
+                  "max": 68
+                },
+                "draughtM": {
+                  "byCondition": {
+                    "laden": {
+                      "reference": "seawater",
+                      "table": [
+                        [
+                          49.99,
+                          20.12
+                        ],
+                        [
+                          52.44,
+                          19.18
+                        ],
+                        [
+                          55.06,
+                          18.26
+                        ],
+                        [
+                          61.14,
+                          16.43
+                        ],
+                        [
+                          66.65,
+                          14.61
+                        ],
+                        [
+                          68.07,
+                          13.41
+                        ],
+                        [
+                          74.72,
+                          12.78
+                        ],
+                        [
+                          77.5,
+                          12.19
+                        ]
+                      ]
+                    },
+                    "ballast": {
+                      "reference": "seawater",
+                      "max": 12.19
+                    }
+                  }
+                }
+              }
+            }
+          ]
+        }
+      ]
+    },
+    "panama": {
+      "id": "panama",
+      "name": "Panama Canal",
+      "gates": [
+        "panama_atlantic",
+        "panama_pacific"
+      ],
+      "centerline": [
+        [
+          -79.93,
+          9.42
+        ],
+        [
+          -79.92,
+          9.36
+        ],
+        [
+          -79.92,
+          9.3
+        ],
+        [
+          -79.92,
+          9.27
+        ],
+        [
+          -79.88,
+          9.2
+        ],
+        [
+          -79.8,
+          9.15
+        ],
+        [
+          -79.73,
+          9.12
+        ],
+        [
+          -79.68,
+          9.08
+        ],
+        [
+          -79.64,
+          9.04
+        ],
+        [
+          -79.61,
+          9.0
+        ],
+        [
+          -79.58,
+          8.96
+        ],
+        [
+          -79.55,
+          8.92
+        ],
+        [
+          -79.52,
+          8.88
+        ],
+        [
+          -79.5,
+          8.84
+        ]
+      ],
+      "corridorRadiusDeg": 0.06,
+      "gateExclusionRadiusDeg": 0.12,
+      "ruleSnapshots": [
+        {
+          "id": "panama-2026-11-09",
+          "effectiveFrom": "2026-11-09",
+          "asOf": "2026-12-15",
+          "authority": "Panama Canal Authority",
+          "documents": [
+            {
+              "title": "OP Notice to Shipping No. N-1, Vessel Requirements",
+              "url": "https://pancanal.com/en/"
+            },
+            {
+              "title": "Advisory to Shipping A-36-2026 and the 9 November 2026 draft restoration",
+              "date": "2026-11-09",
+              "url": "https://pancanal.com/en/"
+            }
+          ],
+          "notes": "Neopanamax beam was raised from 49 m to 51.25 m for regular transit in 2018. The Neopanamax draft is the operational tropical-fresh-water limit recorded for this snapshot; it is advisory and can change with lake levels. Booking, slots and queues are not modelled.",
+          "lanes": [
+            {
+              "id": "neopanamax",
+              "name": "Neopanamax locks",
+              "acceptedVesselTypes": [
+                "lng_carrier"
+              ],
+              "transitHours": 10,
+              "limits": {
+                "lengthOverallM": {
+                  "max": 366.0
+                },
+                "beamM": {
+                  "max": 51.25
+                },
+                "airDraughtM": {
+                  "max": 57.91
+                },
+                "draughtM": {
+                  "reference": "tropical_fresh_water",
+                  "max": 15.24
+                }
+              }
+            },
+            {
+              "id": "panamax",
+              "name": "Panamax locks",
+              "acceptedVesselTypes": [
+                "lng_carrier"
+              ],
+              "transitHours": 8,
+              "limits": {
+                "lengthOverallM": {
+                  "max": 294.13
+                },
+                "beamM": {
+                  "max": 32.31
+                },
+                "airDraughtM": {
+                  "max": 57.91
+                },
+                "draughtM": {
+                  "reference": "tropical_fresh_water",
+                  "max": 12.04
+                }
+              }
+            }
+          ]
+        }
+      ]
+    }
+  }
+}
