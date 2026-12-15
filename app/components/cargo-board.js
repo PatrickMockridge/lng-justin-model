@@ -51,6 +51,22 @@ function rowMeta(row) {
       `<span class="is-time">Quote ${escapeHtml(formatDuration(row.quoteRemainingMs))} left</span>`,
     );
   }
+  if (row.commitmentState && row.commitmentState !== 'uncommitted') {
+    items.push(
+      `<span class="is-commitment" data-commitment-state="${escapeHtml(row.commitmentState)}">${escapeHtml(row.commitmentStateLabel)}</span>`,
+    );
+  }
+  if (row.firmBid) {
+    if (row.firmBid.amountVisible) {
+      items.push(
+        `<span class="is-bid" data-testid="board-firm-bid">Firm bid ${escapeHtml(formatPrice(row.firmBid.priceUsdPerGj))}/GJ · ${escapeHtml(formatMoneyCompact(row.firmBid.totalContractValueUsd))} · closes ${escapeHtml(formatDuration(row.firmBid.remainingMs))}</span>`,
+      );
+    } else {
+      items.push(
+        `<span class="is-bid" data-testid="board-firm-bid">Firm bid: ${escapeHtml(row.firmBid.statusLabel)}${row.firmBid.blockDetail ? ` — ${escapeHtml(row.firmBid.blockDetail)}` : ''}</span>`,
+      );
+    }
+  }
   if (row.lastKnown) {
     items.push('<span class="is-stale">Last known · no live amounts</span>');
   } else if (!row.price) {
@@ -62,7 +78,7 @@ function rowMeta(row) {
 function renderRow(row, selected) {
   const price = row.price;
   const priceLabel = price
-    ? `<strong>${escapeHtml(formatPrice(price.unitPriceUsdPerGj))}</strong><span>USD/GJ</span>`
+    ? `<strong>${escapeHtml(formatPrice(price.unitPriceUsdPerGj))}</strong><span>USD/GJ · reference observation</span>`
     : `<strong>No live price</strong><span>${escapeHtml(priceStateLabel(row.priceReason))}</span>`;
   return `
     <button
@@ -72,6 +88,9 @@ function renderRow(row, selected) {
       data-cargo-id="${escapeHtml(row.cargoId)}"
       data-last-known="${row.lastKnown}"
       data-price-state="${price ? 'current' : escapeHtml(row.priceReason ?? 'none')}"
+      data-commitment-state="${escapeHtml(row.commitmentState ?? 'uncommitted')}"
+      data-bid-state="${escapeHtml(row.firmBid?.validity ?? 'none')}"
+      data-bid-actionable="${Boolean(row.firmBid?.actionable)}"
       aria-pressed="${selected}"
       aria-label="${escapeHtml(row.vesselName)}, ${escapeHtml(row.loadPortName)} to ${escapeHtml(row.destinationPortName)}, ${price ? `${escapeHtml(formatPrice(price.unitPriceUsdPerGj))} per gigajoule` : escapeHtml(priceStateLabel(row.priceReason))}"
     >

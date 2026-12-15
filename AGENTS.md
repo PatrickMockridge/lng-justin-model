@@ -10,8 +10,9 @@ specification is stale; resolve the disagreement and update both in the same cha
 
 | Specification | Covers |
 | --- | --- |
-| [`docs/ui-specification.md`](docs/ui-specification.md) | Map anchoring, the LNG cargo-trading workspace, live DOM stability and the UI change gate. Read this before any change under `app/`, `tests/browser/` or browser styling. |
+| [`docs/ui-specification.md`](docs/ui-specification.md) | Map anchoring, the commercial cargo desk, live DOM stability and the UI change gate. Read this before any change under `app/`, `tests/browser/` or browser styling. |
 | [`docs/fleet-ui-contract.md`](docs/fleet-ui-contract.md) | Observable UI clauses, ownership of feed data and presentation, and the clause-to-test traceability table. |
+| [`docs/commercial-model.md`](docs/commercial-model.md) | The demo commercial contract: versioned firm bids, instructions, reservations, agreements, contracts, limits, diversion effectiveness, model provenance and operator scripts. Read before changing `app/sim/commercial.js`, `app/sim/commands.js`, `app/sim/buyers.js`, commercial views or trade controls. |
 | [`docs/canals.md`](docs/canals.md) | Suez and Panama rule snapshots, vessel limits, canal geometry and routing. Read before changing canal data, rules or routes. |
 | [`docs/model.md`](docs/model.md) | The Rust valuation model, its state and assumptions. |
 | [`docs/provenance.md`](docs/provenance.md) | The basis of simulated inputs, market data and bundled geography. |
@@ -23,11 +24,13 @@ specification is stale; resolve the disagreement and update both in the same cha
   through zoom, pan and resize.
 - The trading information is the product. A change must not hide available cargo economics behind
   an operations screen. The cargo market, inspector and ship page share one quote-validation path.
-- Never display a price or amount for locked, missing, expired, superseded or stale data.
-- Never invent bids, asks, orders, execution, profit or an option premium. Name supplied values for
-  what they are.
+- Never display a price or amount for locked, missing, expired, superseded, withdrawn, ineligible or stale data. Bid amounts are shown only for a current, eligible bid while the connection is live.
+- Never invent bids, asks, orders, execution, profit or an option premium. Name supplied values for what they are: indicative reference observations are not firm bids.
+- Never draw an accept or execute control on an indicative number. Trade controls act only on versioned authoritative instruments through feed commands; the page never calculates or supplies a price.
+- An agreement, commitment or contract appears only when a snapshot records it. Submission produces an instruction status. A diversion changes the ship only when effective.
+- Advisory model output is conditional on complete assumptions and stays outside the commercial authority; model failure never gates a trade.
 - A feed tick must not replace live panels wholesale or reset open disclosures, focus, selection
-  or scroll.
+  or scroll. Editable controls keep drafts and focus.
 - A reported visual or interaction defect is fixed with a regression test that fails without the
   fix. Data-attribute checks are not evidence of rendered map position.
 
@@ -45,7 +48,7 @@ npm run verify:ui
 
 Also run the relevant checks when touching these areas:
 
-- Contract or traceability: `npm run check:state`.
+- Contract, traceability or commercial rules: `npm run check:state` and `tests/commercial.test.mjs`.
 - Route or canal geometry: `node tools/routes/route_geometry.mjs` and `npm run test:unit`.
 - Rust core or bindings: `cargo test --workspace` and the Python binding tests.
 - Python analysis: `python -m unittest discover -s bindings/python/tests -v`.

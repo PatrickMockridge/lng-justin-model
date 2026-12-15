@@ -8,6 +8,7 @@ import {
   cargoBadge,
   renderCargoCommercial,
 } from './cargo-commercial.js';
+import { renderCargoDeskSections } from './cargo-desk.js';
 import { morphHtml } from './morph.js';
 
 function voyageContext(view, snapshot) {
@@ -28,7 +29,7 @@ function voyageContext(view, snapshot) {
   `;
 }
 
-export function renderCargoInspector(container, view, snapshot) {
+export function renderCargoInspector(container, view, snapshot, connection, extras = {}) {
   if (!view) {
     morphHtml(
       container,
@@ -38,10 +39,11 @@ export function renderCargoInspector(container, view, snapshot) {
   }
   const cargo = view.cargo;
   const vessel = view.vessel;
+  const cargoId = cargo.details?.id ?? vessel.cargoId ?? null;
   morphHtml(
     container,
     `
-      <div data-key="inspector-${escapeHtml(cargo.details?.id ?? vessel.id)}" data-testid="cargo-inspector">
+      <div data-key="inspector-${escapeHtml(cargoId ?? vessel.id)}" data-testid="cargo-inspector">
         <h2>${escapeHtml(vessel.name)}</h2>
         <p class="ship-meta">IMO ${escapeHtml(vessel.imo)} · ${escapeHtml(vessel.flag)}</p>
         <a class="inspector-vessel-link" href="#/ships/${encodeURIComponent(vessel.id)}">Open vessel page →</a>
@@ -54,7 +56,18 @@ export function renderCargoInspector(container, view, snapshot) {
           ${renderCargoCommercial(cargo)}
         </section>
 
-        <section class="inspector-section" data-key="voyage-context">
+        ${
+          cargoId
+            ? renderCargoDeskSections(snapshot, connection, cargoId, {
+                valuation: extras.valuation ?? { status: 'idle' },
+                assumptions: extras.assumptions ?? {},
+                assumptionInputs: extras.assumptionInputs ?? {},
+                localInstructions: extras.localInstructions ?? [],
+              })
+            : ''
+        }
+
+        <section class="inspector-section" data-key="voyage-context" data-testid="voyage-context">
           <h3>Voyage context</h3>
           <div class="inspector-route">
             ${voyageContext(view, snapshot)}

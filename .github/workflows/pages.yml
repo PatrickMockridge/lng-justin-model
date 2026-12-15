@@ -43,10 +43,12 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@1.95.0
       - uses: actions/setup-node@v4
         with:
           node-version: 24
           cache: npm
+      - run: curl https://rustwasm.github.io/wasm-pack/installer/init.sh -sSf | sh
       - run: npm ci
       - run: npx playwright install --with-deps chromium
       - run: npm run verify:ui

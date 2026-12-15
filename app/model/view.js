@@ -1,4 +1,5 @@
 import { CARGO_STATUS, CONNECTION } from '../feed/contract.js';
+import { commitmentView, latestFirmBid } from './commercial-view.js';
 
 const NAVIGATION_LABELS = {
   underway: 'Under way',
@@ -226,6 +227,8 @@ export function cargoBoardView(snapshot, connection) {
     if (view.kind !== 'available') continue;
     const price = view.price;
     const diversionOpen = view.optionalityReason === 'open' && Boolean(view.optionality);
+    const bid = latestFirmBid(snapshot, connection, cargo.id);
+    const commitment = commitmentView(snapshot, cargo.id);
     rows.push({
       cargoId: cargo.id,
       vesselId: vessel.id,
@@ -247,6 +250,26 @@ export function cargoBoardView(snapshot, connection) {
         price && diversionOpen ? price.diversionValueUsd : null,
       bestDestinationName: price?.bestDestinationName ?? null,
       canals: (vessel.route?.canals ?? []).map((canal) => canal.name),
+      commitmentState: commitment.state,
+      commitmentStateLabel: commitment.stateLabel,
+      firmBid: bid
+        ? {
+            bidId: bid.bidId,
+            version: bid.version,
+            buyerName: bid.buyerName,
+            statusLabel: bid.statusLabel,
+            validity: bid.validity,
+            blockCode: bid.blockCode,
+            blockDetail: bid.blockDetail,
+            actionable: bid.actionable,
+            amountVisible: bid.amountVisible,
+            priceUsdPerGj: bid.priceUsdPerGj,
+            totalContractValueUsd: bid.totalContractValueUsd,
+            remainingMs: bid.remainingMs,
+            expiresAtMs: bid.expiresAtMs,
+            destinationPortName: bid.destinationPortName,
+          }
+        : null,
     });
   }
   return rows;

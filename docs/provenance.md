@@ -57,6 +57,23 @@ price and the two branch prices. It is an explicit scenario market. The seed sel
 which branch is revealed at the diversion point; replaying the same seed and commands
 gives the same voyage.
 
+## Advisory valuation assumptions
+
+The cargo desk's advisory valuation uses the same illustrative levels as a single-node
+forward market: forward price $9/GJ, bought fuel price $10/GJ, discount factor 0.9997 and sea
+temperature 288 K, under assumption set `demo-advisory-assumptions-2026-12` v1. Cargo and
+ship physical parameters come from the demo provenance above and from the feed snapshot;
+missing assumptions or physical inputs produce no model value. These are conditional
+estimates, not market observations or recommendations.
+
+## Commercial demo terms
+
+The firm bids, diversion charges, terminal acceptance outcomes, workflow delays and risk
+limits are synthetic scenario inputs described in
+[`commercial-model.md`](commercial-model.md). The sale template is one explicitly labelled
+demo template, not a market standard. Buyers are deterministic from the scenario seed and
+cargo facts and never read the desk valuation model or indicative reference quote.
+
 ## What is not sourced
 
 The prices, routes, ships and cargoes are simulated. No result in the demonstration is a

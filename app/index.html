@@ -5,7 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <meta
       http-equiv="Content-Security-Policy"
-      content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; worker-src 'self' blob:; connect-src 'self'; font-src 'self'; object-src 'none'; base-uri 'self'"
+      content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; worker-src 'self' blob:; connect-src 'self'; font-src 'self'; object-src 'none'; base-uri 'self'"
     />
     <meta name="color-scheme" content="dark" />
     <title>LNG fleet · Justin model</title>
@@ -33,6 +33,16 @@
           </span>
           <span class="feed-clock mono" id="feed-clock">Waiting for feed</span>
           <span class="rate-chip mono" id="feed-rate">—</span>
+          <span class="feed-sequence mono" id="feed-sequence">SEQ —</span>
+          <button type="button" class="sim-button" id="sim-pause" aria-pressed="false">Pause</button>
+          <label class="sim-speed">
+            <span class="sr-only">Simulation speed multiplier</span>
+            <select id="sim-speed">
+              <option value="1">Speed ×1</option>
+              <option value="10">Speed ×10</option>
+              <option value="60">Speed ×60</option>
+            </select>
+          </label>
           <span class="feed-age" id="feed-age">Waiting for data</span>
         </div>
       </header>
@@ -41,13 +51,23 @@
         <aside class="side-panel" id="side-panel">
           <section class="panel-view fleet-panel" id="fleet-panel" aria-labelledby="workspace-heading">
             <div class="panel-intro">
-              <p class="eyebrow" id="workspace-eyebrow">Simulated cargo book</p>
-              <h1 id="workspace-heading">LNG cargo market</h1>
+              <p class="eyebrow" id="workspace-eyebrow">Simulated physical cargo desk</p>
+              <h1 id="workspace-heading">LNG cargo desk</h1>
               <p class="panel-lede" id="workspace-lede">
-                Compare indicative prices, diversion value and deadlines across available cargos.
-                Select a cargo to see its route and terms.
+                Work the desk's next action: expiring firm bids, diversion deadlines, instructions, and
+                agreements awaiting confirmation. Select a cargo to see its route, terms and advisory
+                estimates.
               </p>
             </div>
+
+            <section class="work-queue-panel" id="work-queue-panel" aria-labelledby="work-queue-heading">
+              <div class="list-heading">
+                <h2 id="work-queue-heading">Work queue</h2>
+                <span id="work-queue-count" class="muted">Waiting for snapshot</span>
+              </div>
+              <div class="work-queue" id="work-queue"></div>
+              <p class="fleet-empty" id="work-queue-empty" hidden>No deadlines or unresolved instructions.</p>
+            </section>
 
             <div class="panel-tabs" role="tablist" aria-label="Fleet workspace">
               <button
@@ -58,6 +78,14 @@
                 aria-controls="market-panel"
                 data-tab="market"
               >Cargo market</button>
+              <button
+                type="button"
+                role="tab"
+                id="tab-trade"
+                aria-selected="false"
+                aria-controls="trade-panel"
+                data-tab="trade"
+              >Trade book</button>
               <button
                 type="button"
                 role="tab"
@@ -94,13 +122,17 @@
 
               <div class="list-heading">
                 <span id="market-count">Waiting for fleet snapshot</span>
-                <span class="muted">Live quotes only</span>
+                <span class="muted">Firm bids in each cargo</span>
               </div>
 
               <div class="cargo-board" id="cargo-board" aria-live="off"></div>
               <p class="fleet-empty" id="market-empty" hidden>
                 No available cargo matches those filters.
               </p>
+            </div>
+
+            <div id="trade-panel" role="tabpanel" aria-labelledby="tab-trade" hidden>
+              <div id="trade-book"></div>
             </div>
 
             <div id="fleet-tab-panel" role="tabpanel" aria-labelledby="tab-fleet" hidden>
@@ -183,6 +215,10 @@
           <div id="inspector-content"></div>
         </aside>
       </main>
+    </div>
+
+    <div class="review-overlay" id="review-overlay" hidden>
+      <div class="review-sheet" role="dialog" aria-modal="true" aria-labelledby="review-title" id="review-sheet"></div>
     </div>
 
     <script src="./vendor/maplibre-gl.js"></script>

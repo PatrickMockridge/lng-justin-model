@@ -69,11 +69,15 @@ in G-1.2 and uses at least two markers so a document-flow offset cannot cancel o
    amount. No commercial section may retain present-tense availability language for stale data.
 6. Quote and diversion-window remaining times MUST be derived from snapshot simulation time, not
    the browser clock.
-7. The feed supplies one indicative quote per cargo. The UI MUST NOT invent bids, asks, orders,
-   fills, counterparties, positions, profit or an option premium. Supplied values MUST be named for
-   what they are: indicative price, indicative cargo value and diversion value.
-8. Controls for an execution workflow require an explicit instrument and order model in the feed
-   and a contract update. They MUST NOT be drawn as inert or simulated trading actions.
+7. The feed supplies one indicative reference quote per cargo and firm versioned bids against named
+   cargos. The UI MUST NOT invent bids, asks, orders, fills, counterparties, positions, profit or an
+   option premium. Supplied indicative values MUST be named as reference observations, separate from
+   firm bid terms.
+8. Trading controls MUST be backed by the feed's versioned instruments and commercial authority
+   (G-4). The page MUST NOT offer an accept or execute action on an indicative number, and MUST NOT
+   send a calculated price. Controls appear only for a current, eligible, authoritative instrument
+   version while the connection is live; expired, withdrawn, superseded, ineligible or stale
+   instruments never yield an enabled action.
 
 ## G-3 · Live updates preserve the user's UI state
 
@@ -86,7 +90,39 @@ in G-1.2 and uses at least two markers so a document-flow offset cannot cancel o
 4. Projection transforms MUST update in the same frame as the map. CSS transitions or animations
    MUST NOT be applied to marker roots, because a delayed marker is a floating marker.
 
-## G-4 · Specification and test gate
+## G-4 · The commercial desk is authoritative, actionable and honest
+
+1. The feed commercial authority owns versioned firm bids, diversion rights, instructions,
+   reservations, agreements, contracts, limits and the audit trail. Snapshot schema version 2
+   includes the commercial schema version and validates its records. The action area MUST show
+   only current instrument versions; expired, withdrawn and superseded records remain visible in
+   history without amounts and without actions.
+2. A command MUST name an authoritative instrument version and carry a stable identifier. The page
+   MUST NOT supply a calculated price. Duplicate delivery of the same identifier MUST have one
+   effect, and a lost acknowledgement MUST reconcile with the same identifier rather than a new
+   instruction.
+3. Submission MUST produce an instruction status, not a success message. An agreement MUST appear
+   only when a snapshot records it; the cargo becomes committed at agreement, before documentary
+   confirmation. Confirmation records the contract and is not a second sale. At most one live
+   commitment exists per cargo, and a rejected instruction MUST release any reserved capacity.
+4. Risk limits MUST operate on reservations and commitments, not on model value, and the review
+   sheet MUST show the exact bid version, authoritative terms, cargo being committed, applicable
+   limits and the consequence of submission.
+5. Connection loss MUST mask live amounts and prevent new actions without changing what the
+   authority did: a bid is not pretended expired, an instruction is not pretended rejected and an
+   agreement is not pretended cancelled.
+6. Diversion submission MUST change neither route nor destination. Operational acceptance is
+   separate from the commercial request; only an effective diversion appearing in a snapshot may
+   ask the physical engine to change course, and a refusal MUST change nothing.
+7. Advisory valuation MUST be visibly separate from market facts, MUST carry model version, inputs,
+   assumptions and calculation time, and MUST produce no value when required assumptions are
+   missing. The model MUST NOT write a bid, limit, route or instruction, and model failure MUST NOT
+   gate a trade.
+8. Simulation time MUST be an explicit clock controlled by pause and speed. Deadlines, bid
+   validity, agreement timing and diversion acceptance only move when simulation time moves, and
+   the same scenario version, seed and ordered commands MUST replay to identical snapshots.
+
+## G-5 · Specification and test gate
 
 Every UI change MUST satisfy all of the following before it is considered complete:
 
@@ -116,4 +152,5 @@ Every UI change MUST satisfy all of the following before it is considered comple
 This specification covers the browser interface and its evidence. It does not define AIS
 ingestion, real market or cargo feeds, navigation safety, vessel routing physics, canal rules or
 the Rust valuation model. Those have their own specifications and tests in
-[`canals.md`](canals.md), [`model.md`](model.md) and [`provenance.md`](provenance.md).
+[`commercial-model.md`](commercial-model.md), [`canals.md`](canals.md), [`model.md`](model.md) and
+[`provenance.md`](provenance.md).

@@ -130,3 +130,20 @@ test('the simulated fleet uses Suez and Panama only where dimensions allow', () 
   assert.ok(suez.route.canals.some((canal) => canal.canalId === 'suez'));
   assert.ok(suez.route.canalSegments.some((segment) => segment.canalId === 'suez'));
 });
+
+test('the simulator supplies physical boil-off as cargo moles fall over the laden leg', () => {
+  const simulator = createSimulator({ routeData, canalsData, startedAtRealMs: 0 });
+  const first = simulator.snapshotAt(0, 0);
+  const firstCargo = first.cargos['lng-aurora-cargo-0'];
+  assert.ok(firstCargo.physical.totalMoles > 0);
+  assert.ok(firstCargo.physical.composition.length === 4);
+  assert.ok(firstCargo.physical.pressurePa > 0);
+  const second = simulator.snapshotAt(30, 30);
+  const secondCargo = second.cargos['lng-aurora-cargo-0'];
+  assert.ok(
+    secondCargo.physical.totalMoles < firstCargo.physical.totalMoles,
+    'cargo moles should fall as boil-off occurs',
+  );
+  assert.ok(secondCargo.physical.elapsedDays > firstCargo.physical.elapsedDays);
+  assert.ok(secondCargo.energyGJ <= firstCargo.energyGJ);
+});

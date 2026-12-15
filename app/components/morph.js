@@ -22,6 +22,12 @@ function morphNode(current, next) {
     current.removeAttribute(attribute.name);
   }
   for (const attribute of [...next.attributes]) {
+    if (
+      (current.tagName === 'INPUT' || current.tagName === 'TEXTAREA' || current.tagName === 'SELECT') &&
+      attribute.name === 'value'
+    ) {
+      continue;
+    }
     if (current.getAttribute(attribute.name) !== attribute.value) {
       current.setAttribute(attribute.name, attribute.value);
     }

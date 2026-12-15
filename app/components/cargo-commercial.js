@@ -42,6 +42,7 @@ export function renderMoney(price, optionalityOpen, currentPortId) {
         <h3>Indicative pricing</h3>
         <span class="asof">${escapeHtml(formatDuration(price.remainingMs))} left · expires ${escapeHtml(formatUtcTime(price.expiresAtMs))}</span>
       </div>
+      <p class="reference-tag" data-testid="reference-observation">Reference observation · simulated indicative quote, not a firm bid</p>
       <div class="money-grid">
         <div class="money-tile">
           <span class="tile-label">Indicative cargo value</span>
@@ -63,7 +64,7 @@ export function renderMoney(price, optionalityOpen, currentPortId) {
           <span class="tile-note">USD/GJ at planned discharge</span>
         </div>
       </div>
-      <p class="fine-print">Simulated indicative quote. Not a market or executable price. Quoted ${escapeHtml(formatUtcTime(price.issuedAtMs))}.</p>
+      <p class="fine-print">Simulated reference observation. Not a market or executable price and not a firm bid. Quoted ${escapeHtml(formatUtcTime(price.issuedAtMs))}.</p>
     </div>
   `;
 }
@@ -80,6 +81,7 @@ export function renderOptionality(cargo) {
           <h3>Diversion window</h3>
           <span class="asof">Closes in ${escapeHtml(formatDuration(optionality.remainingMs))}</span>
         </div>
+        <p class="reference-tag">Reference observation · indicative diversion value, not a firm bid</p>
         <p class="body-copy">The cargo can still be redirected at ${escapeHtml(optionality.junctionName)}.</p>
         <ul class="destination-list">
           <li class="destination-row is-current" data-key="destination-${escapeHtml(cargo.details.destinationPort)}">

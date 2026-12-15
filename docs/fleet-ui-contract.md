@@ -112,10 +112,95 @@ near-global bounds by coordinates on opposite sides of the antimeridian.
 ### TRADE-1 · Trading views use one validated commercial state
 
 The cargo market, selected-cargo inspector and ship page MUST share the same availability and
-quote validation. The market and inspector MUST show supplied indicative prices, cargo values and
-diversion values only under the conditions in CARGO-1 to CARGO-4, and MUST show quote and
-diversion-window time remaining from simulation time. They MUST NOT invent bids, asks, orders,
-fills, counterparties, profit or an option premium that the feed does not supply.
+quote validation. The market and inspector MUST show supplied indicative reference observations,
+cargo values and diversion values only under the conditions in CARGO-1 to CARGO-4, and MUST show
+quote and diversion-window time remaining from simulation time. Firm bids MUST be shown separately
+from reference observations under BID-1. They MUST NOT invent bids, asks, orders, fills,
+counterparties, profit or an option premium that the feed does not supply.
+
+### BID-1 · Firm bids are versioned observations
+
+A firm bid record MUST carry a stable bid id, version, cargo identity and revision, buyer,
+destination, price unit and basis, quantity basis, delivery terms, conditions, total contract
+value as supplied by the feed, issue time and expiry. Validity MUST be derived from simulation
+time and MUST distinguish current, pending, revised (superseded), withdrawn and expired. Expiry
+is exclusive. Cargo eligibility (missing cargo, revision change, locked cargo, changed
+destination, reservation or commitment, pending or effective diversion) is separate from
+validity. A price or amount MUST be shown only for a current, eligible bid while the connection
+is live. Expired, withdrawn, revised, ineligible or stale bids remain in history without amounts
+and MUST NOT occupy the action area.
+
+### CMD-1 · Instructions are idempotent and agreement is feed-recorded
+
+The commands are `submitCargoSale` and `submitDiversion`. Each MUST carry a stable id and name an
+authoritative instrument version; the page MUST NOT send a calculated price. A duplicate delivery
+of the same id MUST return the original result and have one effect. Submitting MUST produce an
+instruction status, not a success message. Bid validity, eligibility and limits MUST be enforced
+by the feed authority, not by page controls. An agreement or contract MUST appear only when a
+snapshot records it; a rejected instruction records a visible block code and reason and releases
+any reservation or held capacity.
+
+### COMMIT-1 · Reservation and single commitment
+
+An accepted sale instruction MUST reserve the cargo and its relevant limit capacity. A second
+sale instruction for the same cargo MUST NOT also succeed. When a snapshot records agreement the
+cargo becomes committed, even before documentary confirmation; confirmation records the contract
+and is not a second opportunity to sell the cargo. Every cargo has at most one live commitment,
+and uncommitted, reserved and committed states MUST be visible in the workspace and trade book.
+
+### RISK-1 · Limits operate on commitments and reservations
+
+Risk limits MUST cover uncommitted cargo energy, aggregate agreed sale value, buyer concentration
+and diversion cost. Their usage MUST equal active reservations plus agreements and contracts,
+never model value. A command that would exceed a limit MUST be rejected with a visible reason and
+MUST leave usage unchanged.
+
+### DIV-1 · Diversion effectiveness is separate from submission
+
+A diversion request MUST progress through requested, awaiting operational acceptance, effective
+or refused, driven by simulation time. Submission alone MUST change neither destination nor route.
+Only an effective diversion appearing in a snapshot may change the vessel route and destination
+through the physical engine. A refused diversion MUST change nothing and release its charge
+capacity.
+
+### STALE-1 · Stale knowledge does not rewrite commercial state
+
+When the connection is not live, the page MUST mask live amounts and prevent new actions, while
+preserving the last accepted commercial state. It MUST NOT present a bid as expired, an
+instruction as rejected or an agreement as cancelled because the connection dropped.
+
+### VAL-1 · Advisory valuation has provenance and stays outside the authority
+
+Advisory valuation MUST come from a separate worker calling the Rust core, MUST carry model
+version, inputs, assumptions and calculation time, and MUST be visibly separate from feed market
+facts. Missing or invalid required assumptions MUST produce no value, not a default. The model
+MUST NOT write a bid, limit, route or instruction, and model failure MUST NOT gate a trade.
+
+### QUEUE-1 · The work queue is ordered by simulation deadline
+
+The work queue MUST list current expiring bids, open diversion deadlines, instructions awaiting
+processing or acknowledgement and agreements awaiting confirmation, ordered by simulation
+deadline. Selecting an item MUST open the cargo in context without discarding the work queue or
+map selection.
+
+### AUDIT-1 · History and audit show commercial events
+
+Bid revisions, withdrawals, expiries, instructions, rejections, reservations, agreements,
+commitments, confirmations, diversions and destination changes MUST be visible with simulation
+timestamps and reasons for blocks and refusals.
+
+### CLOCK-1 · Simulation time is explicit, pausable and replayable
+
+The commercial authority MUST run on an explicit simulation clock. Pausing MUST freeze the market
+and ships together; deadlines, bid validity, agreement timing and acceptance MUST move only when
+simulation time moves. The same scenario version, seed and ordered commands MUST produce identical
+canonical snapshots regardless of wall-clock time or how an advance is split.
+
+### INDEP-1 · Buyers are independent of the desk model
+
+Simulated buyer requirements MUST be deterministic from seed, buyer terms and cargo
+physical/delivery facts. They MUST NOT read the desk valuation model or its indicative reference
+quote.
 
 ### STATE-1 · A feed update preserves live UI state
 
@@ -141,8 +226,9 @@ not the previous vessel and not a straight-line route.
 
 AIS ingestion, provider terms, real cargo or market feeds, the Rust valuation model, position
 interpolation, navigation safety, visual design polish and broader accessibility are outside this
-contract. The simulation and its synthetic quotes implement the same feed interface as a later
-source.
+contract. The simulation and its synthetic quotes and firm bids implement the same feed interface
+as a later source. Commercial definitions and the demo sale template are in
+[`commercial-model.md`](commercial-model.md).
 
 ## Traceability
 
@@ -165,6 +251,17 @@ Clause headings and this table must name the same set. The checker in
 | MAP-1 | `app/map/fleet-map.js#getShipMarker` | `tests/browser/fleet.spec.js#ship markers stay pinned through zoom, pan and viewport resize` |
 | MAP-2 | `app/map/geometry.js#unwrapLongitude` | `tests/routes.test.mjs#a route across the antimeridian fits its true span around the vessel`, `tests/browser/fleet.spec.js#a trans-Pacific route fits its true span rather than the whole world` |
 | TRADE-1 | `app/model/view.js#cargoBoardView` | `tests/browser/fleet.spec.js#cargo market shows validated opportunities and selects one without leaving the board`, `tests/browser/fleet.spec.js#an expired quote removes amounts from the board and open inspector`, `tests/browser/fleet.spec.js#a stale feed masks board and inspector amounts as last known` |
+| BID-1 | `app/model/commercial-view.js#bidView` | `tests/commercial.test.mjs#commercial views mask amounts and block actions when stale, expired or ineligible`, `tests/browser/commercial.spec.js#stale knowledge masks bid amounts and blocks actions without pretending the bid expired`, `tests/browser/commercial.spec.js#expired and withdrawn bids leave the action area and update an open review sheet` |
+| CMD-1 | `app/sim/commands.js#processCommand` | `tests/commercial.test.mjs#duplicate delivery and a replayed instruction id have exactly one effect`, `tests/browser/commercial.spec.js#a lost acknowledgement is reconciled by snapshot and retried with the same instruction id`, `tests/browser/commercial.spec.js#sale workflow records agreement only from a snapshot and commits before confirmation` |
+| COMMIT-1 | `app/model/commercial-view.js#commitmentView` | `tests/commercial.test.mjs#a sale reserves the cargo, rejects a second sale, and commits before confirmation`, `tests/commercial.test.mjs#every authority snapshot is a valid versioned snapshot with one live commitment per cargo` |
+| RISK-1 | `app/model/commercial-view.js#limitsView` | `tests/commercial.test.mjs#risk limits reject proposals that exceed them using reservations and commitments only`, `tests/commercial.test.mjs#a rejected instruction reserves nothing and releases capacity for a later valid instruction` |
+| DIV-1 | `app/model/commercial-view.js#diversionView` | `tests/commercial.test.mjs#a diversion submission moves nothing until operational acceptance makes it effective`, `tests/commercial.test.mjs#a refused diversion changes nothing and releases the diversion charge`, `tests/browser/commercial.spec.js#diversion submission waits for operational acceptance; refusal does nothing and acceptance moves the destination` |
+| STALE-1 | `app/model/commercial-view.js#bidView` | `tests/commercial.test.mjs#commercial views mask amounts and block actions when stale, expired or ineligible`, `tests/browser/commercial.spec.js#stale knowledge masks bid amounts and blocks actions without pretending the bid expired` |
+| VAL-1 | `app/model/valuation.js#buildCoreCase`, `app/model/valuation.js#summarizeValuation` | `tests/valuation.test.mjs#missing assumptions produce no value and are listed explicitly`, `tests/valuation.test.mjs#a complete assumption set builds the core case from snapshot physical state and diversion terms`, `tests/browser/commercial.spec.js#advisory valuation requires complete assumptions and its failure never blocks trading`, `tests/browser/commercial.spec.js#a scripted valuation failure is visible and does not gate the sale action` |
+| QUEUE-1 | `app/model/commercial-view.js#workQueueView` | `tests/commercial.test.mjs#the work queue is ordered by simulation deadline and includes each unresolved commitment`, `tests/browser/commercial.spec.js#work queue orders deadlines, selects a cargo without losing the queue, and survives tick updates` |
+| AUDIT-1 | `app/model/commercial-view.js#historyView` | `tests/commercial.test.mjs#expired, withdrawn and superseded bids are rejected with visible reasons`, `tests/browser/commercial.spec.js#diversion submission waits for operational acceptance; refusal does nothing and acceptance moves the destination` |
+| CLOCK-1 | `app/sim/commercial.js#createCommercialAuthority` | `tests/commercial.test.mjs#the same seed and ordered commands produce identical snapshots and replay`, `tests/commercial.test.mjs#chunked advances match one advance and wall-clock time does not change the outcome`, `tests/browser/commercial.spec.js#real feed: pause freezes simulation time, resume advances, and a sale commits after agreement and confirmation` |
+| INDEP-1 | `app/sim/buyers.js#createBuyerRequirement` | `tests/commercial.test.mjs#buyer requirements are deterministic and independent of quotes and the desk model` |
 | STATE-1 | `app/components/morph.js#morphHtml` | `tests/browser/fleet.spec.js#a snapshot tick keeps an open disclosure and keyboard focus stable` |
 | NAV-1 | `app/app.js#routeFromLocation` | `tests/browser/fleet.spec.js#fleet updates without reload and ship links survive reload` |
 | ERR-1 | `app/model/view.js#shipView` | `tests/browser/fleet.spec.js#an unknown ship link has an explicit not-found state` |

@@ -9,6 +9,7 @@ import {
   cargoBadge,
   renderCargoCommercial,
 } from '../components/cargo-commercial.js';
+import { renderCargoDeskSections } from '../components/cargo-desk.js';
 import { morphHtml } from '../components/morph.js';
 
 function statusBadge(status, label) {
@@ -212,7 +213,7 @@ function positionSection(view, snapshot, connection) {
   `;
 }
 
-export function renderShipPanel(container, view, snapshot, connection) {
+export function renderShipPanel(container, view, snapshot, connection, extras = {}) {
   if (!view) {
     morphHtml(container, `
       <div data-key="ship-not-found">
@@ -226,11 +227,22 @@ export function renderShipPanel(container, view, snapshot, connection) {
     `);
     return;
   }
+  const cargoId = view.vessel.cargoId ?? null;
   morphHtml(container, `
     <div data-key="ship-${escapeHtml(view.vessel.id)}">
       <a class="back-link" href="#/">← Fleet map</a>
       ${shipHeader(view, connection)}
       ${renderCargoSection(view.cargo)}
+      ${
+        cargoId
+          ? renderCargoDeskSections(snapshot, connection, cargoId, {
+              valuation: extras.valuation ?? { status: 'idle' },
+              assumptions: extras.assumptions ?? {},
+              assumptionInputs: extras.assumptionInputs ?? {},
+              localInstructions: extras.localInstructions ?? [],
+            })
+          : ''
+      }
       ${positionSection(view, snapshot, connection)}
       ${renderCanalAccess(view.vessel)}
       <p class="panel-note">Positions, cargo records and prices are simulated. This page is a demonstration interface, not a navigation or execution system.</p>

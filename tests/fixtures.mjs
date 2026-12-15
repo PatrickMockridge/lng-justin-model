@@ -1,5 +1,33 @@
 export const T0 = Date.UTC(2026, 11, 15, 8, 0, 0);
 
+export const DEFAULT_ASSUMPTIONS = {
+  id: 'demo-advisory-assumptions-2026-12',
+  version: 1,
+  forwardPriceUsdPerGj: 9.0,
+  fuelPriceUsdPerGj: 10.0,
+  discountFactor: 0.9997,
+  seaTemperatureK: 288.0,
+};
+
+export const SAMPLE_TEMPLATE = {
+  id: 'demo-des-whole-cargo-2026-12',
+  version: 1,
+  label: 'Demo whole-cargo sale template — not a market standard',
+  incoterm: 'Delivered ex-ship (DES)',
+  priceUnit: 'USD/GJ',
+  priceBasis: 'Delivered ex-ship at the nominated discharge port',
+  quantityBasis: 'Whole cargo, feed-supplied energy at loading',
+  deliveryWindow: 'Within 24 h of arrival at the nominated discharge port (simulated)',
+  titleTransfer: 'On documentary confirmation and discharge (simulated)',
+  paymentTerms: 'Not modelled in this release',
+  conditions: ['Whole cargo only', 'No cash settlement, margin or credit model'],
+};
+
+export const SAMPLE_BUYERS = [
+  { id: 'buyer-northstar', name: 'Northstar LNG Marketing (simulated)', basePriceUsdPerGj: 12.15 },
+  { id: 'buyer-harbour', name: 'Harbour Gate Energy (simulated)', basePriceUsdPerGj: 12.55 },
+];
+
 export const ports = {
   origin: { id: 'origin', name: 'Origin Port', country: 'Testland', kind: 'port', coordinates: [50, 25] },
   dest: { id: 'dest', name: 'Destination Port', country: 'Testland', kind: 'port', coordinates: [55, 22] },
@@ -19,6 +47,15 @@ export function makeCargo(overrides = {}) {
     loadPort: 'origin',
     loadedAtMs: T0 - 86_400_000,
     destinationPort: 'dest',
+    physical: {
+      composition: [0.92, 0.05, 0.02, 0.01],
+      pressurePa: 120000,
+      initialTotalMoles: 3900000000,
+      totalMoles: 3880000000,
+      boilOffMoles: 20000000,
+      boilOffRatePerDay: 0.0011,
+      elapsedDays: 1,
+    },
     optionality: {
       open: true,
       junctionId: 'junction',
@@ -64,6 +101,14 @@ export function makeVessel(overrides = {}) {
         seawater: { laden: 12.2, ballast: 8.6 },
         tropical_fresh_water: { laden: 12.45, ballast: 8.8 },
       },
+    },
+    physical: {
+      tankUaWPerK: 3000,
+      propulsionPowerW: 15_000_000,
+      substeps: 4,
+      reliquefactionCapacityMolPerS: 100,
+      reliquefactionWorkJPerMol: 23_000,
+      reliquefactionEfficiency: 0.4,
     },
     condition: 'laden',
     canalAccess: {
@@ -154,21 +199,108 @@ export function makeVessel(overrides = {}) {
   };
 }
 
+export function makeBid(overrides = {}) {
+  return {
+    id: 'bid-cargo-1-v1',
+    bidId: 'bid-cargo-1',
+    version: 1,
+    cargoId: 'cargo-1',
+    cargoRevision: 1,
+    buyerId: 'buyer-northstar',
+    buyerName: 'Northstar LNG Marketing (simulated)',
+    destinationPortId: 'dest',
+    priceUsdPerGj: 12.4,
+    currency: 'USD',
+    priceUnit: 'USD/GJ',
+    priceBasis: 'Delivered ex-ship at the nominated discharge port',
+    quantityBasis: 'Whole cargo, feed-supplied energy at loading',
+    energyGJ: 3472000,
+    totalContractValueUsd: 43_000_000,
+    deliveryTerms: 'Delivered ex-ship (DES)',
+    conditions: ['Whole cargo only', 'No cash settlement, margin or credit model'],
+    termsTemplateId: 'demo-des-whole-cargo-2026-12',
+    termsTemplateVersion: 1,
+    issuedAtMs: T0 - 60_000,
+    expiresAtMs: T0 + 3_600_000,
+    supersededAtMs: null,
+    supersededByVersion: null,
+    withdrawnAtMs: null,
+    withdrawalReason: null,
+    status: 'current',
+    ...overrides,
+  };
+}
+
+export function makeCommercial({
+  cargoId = 'cargo-1',
+  bids = [],
+  diversions = [],
+  diversionRequests = [],
+  instructions = [],
+  agreements = [],
+  contracts = [],
+  reservations = [],
+  commitments = {},
+  audit = [],
+  limits = {},
+  energyGJ = 3472000,
+} = {}) {
+  return {
+    schemaVersion: 1,
+    template: SAMPLE_TEMPLATE,
+    buyers: SAMPLE_BUYERS,
+    bids,
+    diversions,
+    diversionRequests,
+    instructions,
+    agreements,
+    contracts,
+    reservations,
+    commitments,
+    limits: {
+      maxUncommittedCargoEnergyGJ: 120_000_000,
+      maxAgreedSaleValueUsd: 250_000_000,
+      maxBuyerConcentrationUsd: 90_000_000,
+      maxDiversionCostUsd: 5_000_000,
+      usage: {
+        uncommittedCargoEnergyGJ: energyGJ,
+        agreedSaleValueUsd: 0,
+        buyerConcentrationUsd: {},
+        diversionCostUsd: 0,
+        computedAtMs: T0,
+      },
+      ...limits,
+    },
+    audit,
+  };
+}
+
 export function makeSnapshot({
   sequence = 1,
   simTimeMs = T0,
   vessel = makeVessel(),
   cargo = makeCargo(),
+  commercial = null,
 } = {}) {
   return {
     id: `test-${sequence}`,
+    schemaVersion: 2,
     sequence,
     simTimeMs,
-    rate: 60,
     scenario: 'test',
+    scenarioVersion: 1,
+    seed: 1,
+    rate: 60,
+    clock: { paused: false, speed: 1, simTimeMs },
     ports,
     vessels: [vessel],
     cargos: cargo ? { [cargo.id]: cargo } : {},
+    commercial:
+      commercial ??
+      makeCommercial({
+        cargoId: cargo?.id ?? 'cargo-1',
+        energyGJ: cargo?.energyGJ ?? 0,
+      }),
   };
 }
 

@@ -38,11 +38,104 @@ const VESSEL_CLASSES = {
   },
 };
 
+const SHIP_PHYSICAL = {
+  tankUaWPerK: 3000,
+  propulsionPowerW: 15_000_000,
+  substeps: 4,
+  reliquefactionCapacityMolPerS: 100,
+  reliquefactionWorkJPerMol: 23_000,
+  reliquefactionEfficiency: 0.4,
+};
+
+export const DEFAULT_CARGO_PHYSICAL = {
+  composition: [0.92, 0.05, 0.02, 0.01],
+  pressurePa: 120_000,
+  boilOffRatePerDay: 0.0011,
+  molarCalorificJPerMol: 890_000,
+};
+
+export const DEMO_SALE_TEMPLATE = {
+  id: 'demo-des-whole-cargo-2026-12',
+  version: 1,
+  label: 'Demo whole-cargo sale template — not a market standard',
+  incoterm: 'Delivered ex-ship (DES)',
+  priceUnit: 'USD/GJ',
+  priceBasis: 'Delivered ex-ship at the nominated discharge port',
+  quantityBasis: 'Whole cargo, feed-supplied energy at loading',
+  deliveryWindow: 'Within 24 h of arrival at the nominated discharge port (simulated)',
+  titleTransfer: 'On documentary confirmation and discharge (simulated)',
+  paymentTerms: 'Not modelled in this release',
+  conditions: [
+    'Whole cargo only',
+    'Buyer pre-cleared in the simulation',
+    'No counteroffers or amendments',
+    'No cash settlement, margin or credit model',
+  ],
+};
+
 export const scenario = {
   name: 'simulated-fleet',
+  version: 1,
+  seed: 7,
   startTimeMs: Date.UTC(2026, 11, 15, 8, 0, 0),
   rate: 60,
   dwellHours: { load: 6, discharge: 8 },
+  commercial: {
+    schemaVersion: 1,
+    template: DEMO_SALE_TEMPLATE,
+    workflow: {
+      processingDelayMs: 5_000,
+      agreementDelayMs: 60_000,
+      confirmationDelayMs: 300_000,
+      diversionDispatchDelayMs: 5_000,
+      diversionAcceptanceDelayMs: 90_000,
+    },
+    limits: {
+      maxUncommittedCargoEnergyGJ: 120_000_000,
+      maxAgreedSaleValueUsd: 250_000_000,
+      maxBuyerConcentrationUsd: 90_000_000,
+      maxDiversionCostUsd: 5_000_000,
+    },
+    diversionTerms: {
+      chargeUsd: 350_000,
+      chargeBasis: 'Fixed demo diversion fee per exercise (simulated)',
+      defaultOutcome: { outcome: 'accepted' },
+      operationalAcceptance: {
+        kochi: {
+          outcome: 'refused',
+          reason: 'Receiving terminal did not accept the diversion window (simulated)',
+        },
+        incheon: {
+          outcome: 'refused',
+          reason: 'Receiving terminal slot unavailable for the diversion window (simulated)',
+        },
+        barcelona: { outcome: 'accepted' },
+        shanghai: { outcome: 'accepted' },
+        rotterdam: { outcome: 'accepted' },
+        zeebrugge: { outcome: 'accepted' },
+        klaipeda: { outcome: 'accepted' },
+        tokyo: { outcome: 'accepted' },
+        montoir: { outcome: 'accepted' },
+        ningbo: { outcome: 'accepted' },
+        dahej: { outcome: 'accepted' },
+      },
+    },
+    buyers: [
+      { id: 'buyer-northstar', name: 'Northstar LNG Marketing (simulated)', basePriceUsdPerGj: 12.15 },
+      { id: 'buyer-harbour', name: 'Harbour Gate Energy (simulated)', basePriceUsdPerGj: 12.55 },
+      { id: 'buyer-pelagic', name: 'Pelagic Gas Trading (simulated)', basePriceUsdPerGj: 12.85 },
+      { id: 'buyer-kestrel', name: 'Kestrel Utilities (simulated)', basePriceUsdPerGj: 13.05 },
+      { id: 'buyer-mistral', name: 'Mistral LNG Supply (simulated)', basePriceUsdPerGj: 12.35 },
+      { id: 'buyer-brightwater', name: 'Brightwater Gas (simulated)', basePriceUsdPerGj: 12.7 },
+    ],
+    bidValidity: {
+      minValidityMs: 4 * 3_600_000,
+      validityStepMs: 3_600_000,
+      validitySteps: 5,
+      reviseAfterMs: 2 * 3_600_000,
+      withdrawAfterMs: 3 * 3_600_000,
+    },
+  },
   market: {
     basePriceUsdPerGj: {
       dahej: 12.4,
@@ -424,4 +517,6 @@ for (const ship of scenario.ships) {
     airDraughtM: shipClass.airDraughtM,
     draughts: shipClass.draughts,
   });
+  ship.physical = structuredClone(SHIP_PHYSICAL);
+  ship.cargoPhysical = structuredClone(DEFAULT_CARGO_PHYSICAL);
 }

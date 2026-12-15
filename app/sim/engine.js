@@ -1,4 +1,4 @@
-import { scenario } from './scenario.js';
+import { DEFAULT_CARGO_PHYSICAL, scenario } from './scenario.js';
 import {
   concatenateLines,
   distanceAtHours,
@@ -67,6 +67,12 @@ function buildQuote(plan, cargo, simTimeMs, scenarioData) {
 
 function buildCargo(plan, ship, segment, simTimeMs, scenarioData) {
   if (segment.type !== 'laden' || ship.cargoPolicy === 'none' || !ship.cargo) return null;
+  const physicalSpec = ship.cargoPhysical ?? DEFAULT_CARGO_PHYSICAL;
+  const baseEnergyGJ = Math.round(ship.cargo.volumeM3 * 21.7);
+  const elapsedDays = Math.max(0, (simTimeMs - plan.ladenStartedMs) / 86_400_000);
+  const remainingFraction = Math.max(0.5, 1 - physicalSpec.boilOffRatePerDay * elapsedDays);
+  const initialTotalMoles = Math.round((baseEnergyGJ * 1_000_000_000) / physicalSpec.molarCalorificJPerMol);
+  const totalMoles = Math.round(initialTotalMoles * remainingFraction);
   const cargo = {
     id: cargoId(ship, plan.cycleIndex),
     vesselId: ship.id,
@@ -74,10 +80,19 @@ function buildCargo(plan, ship, segment, simTimeMs, scenarioData) {
     status: 'available',
     product: ship.cargo.grade,
     volumeM3: ship.cargo.volumeM3,
-    energyGJ: Math.round(ship.cargo.volumeM3 * 21.7),
+    energyGJ: Math.round(baseEnergyGJ * remainingFraction),
     loadPort: plan.route.from,
     loadedAtMs: plan.ladenStartedMs,
     destinationPort: plan.route.to,
+    physical: {
+      composition: [...physicalSpec.composition],
+      pressurePa: physicalSpec.pressurePa,
+      initialTotalMoles,
+      totalMoles,
+      boilOffMoles: initialTotalMoles - totalMoles,
+      boilOffRatePerDay: physicalSpec.boilOffRatePerDay,
+      elapsedDays,
+    },
     optionality: null,
     quote: null,
   };
@@ -90,7 +105,9 @@ function buildCargo(plan, ship, segment, simTimeMs, scenarioData) {
     cargo.revision = 2;
     return cargo;
   }
-  if (plan.junction) {
+  if (plan.diverted) {
+    cargo.optionality = { open: false, exercised: true, effectiveDestinationPort: plan.divertedDestinationPortId };
+  } else if (plan.junction) {
     if (plan.distanceKm < plan.junction.atKm) {
       const remaining =
         plan.junction.atHours - hoursAtDistance(plan.outbound, plan.distanceKm);
@@ -290,14 +307,117 @@ export function createSimulator({
     }
   }
 
-  function snapshotAt(elapsedRealSeconds, sequence = Math.floor(elapsedRealSeconds)) {
-    const simSeconds = elapsedRealSeconds * scenarioData.rate;
-    const simTimeMs = scenarioData.startTimeMs + simSeconds * 1000;
+  const divertedPlans = new Map();
+
+  function segmentAtOffset(plan, offsetSeconds) {
+    let remaining = offsetSeconds;
+    for (let i = 0; i < plan.segments.length; i += 1) {
+      const segment = plan.segments[i];
+      if (remaining < segment.durationSeconds) {
+        return {
+          index: i,
+          segment,
+          localSeconds: remaining,
+          cycleSecondsPosition: offsetSeconds,
+        };
+      }
+      remaining -= segment.durationSeconds;
+    }
+    const segment = plan.segments[plan.segments.length - 1];
+    return {
+      index: plan.segments.length - 1,
+      segment,
+      localSeconds: segment.durationSeconds,
+      cycleSecondsPosition: offsetSeconds,
+    };
+  }
+
+  function divertedPlanFor(plan, destinationPortId) {
+    if (!plan.route.via) return null;
+    const key = `${plan.ship.id}>${destinationPortId}`;
+    if (divertedPlans.has(key)) return divertedPlans.get(key);
+    try {
+      const outbound = router.plan({
+        from: plan.route.from,
+        to: destinationPortId,
+        via: plan.route.via,
+        vessel: plan.ship,
+        condition: 'laden',
+        dateMs: scenarioData.startTimeMs,
+        speedKnots: plan.ship.speedKnots,
+      });
+      const inbound = router.plan({
+        from: destinationPortId,
+        to: plan.route.from,
+        vessel: plan.ship,
+        condition: 'ballast',
+        dateMs: scenarioData.startTimeMs,
+        speedKnots: plan.ship.speedKnots,
+      });
+      const loadSeconds = scenarioData.dwellHours.load * 3600;
+      const dischargeSeconds = scenarioData.dwellHours.discharge * 3600;
+      const outboundSeconds = outbound.totalHours * 3600;
+      const inboundSeconds = inbound.totalHours * 3600;
+      const derived = {
+        ...plan,
+        route: { ...plan.route, to: destinationPortId },
+        outbound,
+        inbound,
+        junction: {
+          nodeId: plan.route.via,
+          atKm: outbound.viaAtKm,
+          atHours: outbound.viaAtHours,
+        },
+        alternativePorts: [],
+        alternativeBranches: {},
+        cycleSeconds: loadSeconds + outboundSeconds + dischargeSeconds + inboundSeconds,
+        loadSeconds,
+        dischargeSeconds,
+        outboundSeconds,
+        inboundSeconds,
+        diverted: true,
+        divertedDestinationPortId: destinationPortId,
+        lockAtKm:
+          plan.ship.cargoPolicy === 'locking'
+            ? Math.max(0, Math.min(1, plan.ship.lockAtFraction ?? 0.2)) * outbound.totalKm
+            : Infinity,
+      };
+      divertedPlans.set(key, derived);
+      return derived;
+    } catch {
+      return null;
+    }
+  }
+
+  function buildSnapshot(simSeconds, simTimeMs, sequence, options = {}) {
+    const effectiveDiversions = options.diversions ?? {};
     const vessels = [];
     const cargos = {};
-    for (const plan of plans) {
-      const { ship } = plan;
-      const active = segmentAt(plan, simSeconds);
+    for (const basePlan of plans) {
+      const { ship } = basePlan;
+      const originalActive = segmentAt(basePlan, simSeconds);
+      const originalCargoId =
+        originalActive.segment.type === 'laden'
+          ? cargoId(ship, originalActive.cycleIndex)
+          : null;
+      const diversion = originalCargoId ? effectiveDiversions[originalCargoId] : null;
+      let plan = basePlan;
+      let active = originalActive;
+      if (
+        diversion &&
+        diversion.effectiveAtMs <= simTimeMs &&
+        typeof diversion.destinationPortId === 'string'
+      ) {
+        const diverted = divertedPlanFor(basePlan, diversion.destinationPortId);
+        if (diverted) {
+          const offset = originalActive.cycleSecondsPosition % diverted.cycleSeconds;
+          plan = diverted;
+          active = {
+            ...segmentAtOffset(diverted, offset),
+            cycleIndex: originalActive.cycleIndex,
+          };
+        }
+      }
       const { segment, localSeconds, cycleSecondsPosition, cycleIndex } = active;
       const remainingSeconds = Math.max(0, segment.durationSeconds - localSeconds);
       const loadedPlan = {
@@ -380,6 +500,7 @@ export function createSimulator({
         vesselClass: ship.vesselClass,
         capacityM3: ship.capacityM3,
         dimensions: ship.dimensions,
+        physical: ship.physical ? { ...ship.physical } : null,
         condition,
         canalAccess,
         position: {
@@ -407,10 +528,22 @@ export function createSimulator({
     };
   }
 
+  function snapshotAt(elapsedRealSeconds, sequence = Math.floor(elapsedRealSeconds), options = {}) {
+    const simSeconds = elapsedRealSeconds * scenarioData.rate;
+    const simTimeMs = scenarioData.startTimeMs + simSeconds * 1000;
+    return buildSnapshot(simSeconds, simTimeMs, sequence, options);
+  }
+
+  function snapshotAtSimulationTime(simTimeMs, sequence = 0, options = {}) {
+    const simSeconds = (simTimeMs - scenarioData.startTimeMs) / 1000;
+    return buildSnapshot(simSeconds, simTimeMs, sequence, options);
+  }
+
   return {
     scenario: scenarioData,
     startedAtRealMs,
     snapshotAt,
+    snapshotAtSimulationTime,
     snapshotAfter(elapsedRealSeconds) {
       return snapshotAt(elapsedRealSeconds, Math.floor(elapsedRealSeconds));
     },
