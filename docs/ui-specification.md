@@ -48,6 +48,10 @@ to make easy to test.
 7. Simulated positions and drawn sea legs MUST be validated against the same land geometry the
    map draws. A marker that visually appears on land is a defect to investigate in both projection
    and route geometry; neither source is assumed correct because the other looks plausible.
+8. Map startup MUST NOT depend on a blob worker or on land and canal geometry finishing before
+   vessel markers appear. Geometry loading MUST be retried on failure. When WebGL is unavailable,
+   MapLibre cannot start, or a WebGL context is lost, an equivalent 2D canvas map MUST draw the
+   same land, canals, routes and ports and keep vessel markers selectable.
 
 A map-placement change is not accepted on source reading, a data-attribute assertion or a manual
 look alone. It MUST have a browser test that checks rendered position through the map interactions

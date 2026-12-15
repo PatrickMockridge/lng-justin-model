@@ -377,6 +377,117 @@ test('the built page makes no cross-origin requests and the worker feed moves', 
   expect(errors).toEqual([]);
 });
 
+test('the map uses its same-origin worker and renders ships before geometry resolves', async ({
+  page,
+}) => {
+  const errors = trackErrors(page);
+  const requests = [];
+  page.on('request', (request) => requests.push(request.url()));
+  let releaseLand;
+  const landGate = new Promise((resolve) => {
+    releaseLand = resolve;
+  });
+  let landRequested;
+  const requested = new Promise((resolve) => {
+    landRequested = resolve;
+  });
+  await page.route('**/data/land.geojson', async (route) => {
+    landRequested();
+    await landGate;
+    await route.continue();
+  });
+  await openWith(page, withTwoShips());
+  await expect(page.locator('#map')).toHaveAttribute('data-map-engine', 'maplibre');
+  await expect(page.locator('.ship-marker')).toHaveCount(2);
+  await requested;
+  await expect(page.locator('#map')).not.toHaveAttribute('data-map-data', 'ready');
+  expect(requests.some((url) => url.includes('vendor/maplibre-gl-csp-worker.js'))).toBe(true);
+  expect(requests.some((url) => url.startsWith('blob:'))).toBe(false);
+  releaseLand();
+  await expect(page.locator('#map')).toHaveAttribute('data-map-data', 'ready');
+  await expect(page.locator('.canal-label')).toHaveCount(2);
+  expect(errors).toEqual([]);
+});
+
+test('the map retries geometry that fails to load', async ({ page }) => {
+  const errors = [];
+  page.on('pageerror', (error) => errors.push(`pageerror: ${error.message}`));
+  page.on('console', (message) => {
+    if (message.type() === 'error' && !message.text().includes('503')) {
+      errors.push(`console: ${message.text()}`);
+    }
+  });
+  let landAttempts = 0;
+  await page.route('**/data/land.geojson', async (route) => {
+    landAttempts += 1;
+    if (landAttempts === 1) {
+      await route.fulfill({ status: 503, contentType: 'text/plain', body: 'unavailable' });
+      return;
+    }
+    await route.continue();
+  });
+  await openWith(page, withTwoShips());
+  await expect(page.locator('.ship-marker')).toHaveCount(2);
+  await expect(page.locator('#map')).toHaveAttribute('data-map-data', 'ready');
+  expect(landAttempts).toBe(2);
+  expect(errors).toEqual([]);
+});
+
+test('the map falls back to a canvas renderer when WebGL is unavailable', async ({ page }) => {
+  const errors = trackErrors(page);
+  await page.addInitScript(() => {
+    const original = HTMLCanvasElement.prototype.getContext;
+    HTMLCanvasElement.prototype.getContext = function getContext(type, ...args) {
+      if (String(type).includes('webgl')) return null;
+      return original.call(this, type, ...args);
+    };
+  });
+  const snapshot = withTwoShips();
+  snapshot.vessels[1].position.coordinates = [100, 10];
+  await openWith(page, snapshot);
+  await expect(page.locator('#map')).toHaveAttribute('data-map-engine', 'canvas');
+  await expect(page.locator('.ship-marker')).toHaveCount(2);
+  await expect(page.locator('#map')).toHaveAttribute('data-map-data', 'ready');
+  const landPixels = await page.locator('.fallback-map-canvas').evaluate((canvas) => {
+    const context = canvas.getContext('2d');
+    const pixels = context.getImageData(0, 0, canvas.width, canvas.height).data;
+    let count = 0;
+    for (let index = 0; index < pixels.length; index += 4) {
+      if (pixels[index] === 0x17 && pixels[index + 1] === 0x33 && pixels[index + 2] === 0x3c) {
+        count += 1;
+      }
+    }
+    return count;
+  });
+  expect(landPixels).toBeGreaterThan(1_000);
+  const before = await page.locator('.ship-marker').evaluateAll((markers) =>
+    markers.map((marker) => marker.parentElement.style.transform),
+  );
+  await page.locator('.fallback-map-controls [data-action="zoom-out"]').click();
+  const after = await page.locator('.ship-marker').evaluateAll((markers) =>
+    markers.map((marker) => marker.parentElement.style.transform),
+  );
+  expect(after).not.toEqual(before);
+  await page.locator('.ship-marker[data-ship-id="ship-2"]').click();
+  await expect(page).toHaveURL(/#\/ships\/ship-2$/);
+  await expect(page.locator('#ship-panel h1')).toHaveText('Empty Carrier');
+  expect(errors).toEqual([]);
+});
+
+test('a lost WebGL context switches the live map to the canvas renderer', async ({ page }) => {
+  const errors = trackErrors(page);
+  await openWith(page, withTwoShips());
+  await expect(page.locator('#map')).toHaveAttribute('data-map-engine', 'maplibre');
+  await expect(page.locator('.ship-marker')).toHaveCount(2);
+  await page.evaluate(() => {
+    const canvas = document.querySelector('#map canvas');
+    canvas.dispatchEvent(new Event('webglcontextlost', { cancelable: true }));
+  });
+  await expect(page.locator('#map')).toHaveAttribute('data-map-engine', 'canvas');
+  await expect(page.locator('.ship-marker')).toHaveCount(2);
+  expect(errors).toEqual([]);
+});
+
 test('canal access shows the limiting dimension and the chosen route', async ({ page }) => {
   const errors = trackErrors(page);
   await openWith(page, simulatedStart, '#/ships/lng-titan');

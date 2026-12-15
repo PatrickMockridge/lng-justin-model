@@ -109,6 +109,15 @@ Route fitting MUST unwrap longitudes around the selected vessel before taking bo
 across the date line MUST fit its actual east-west span and MUST NOT be expanded into a
 near-global bounds by coordinates on opposite sides of the antimeridian.
 
+### MAP-3 · Map startup is resilient and has a canvas fallback
+
+The map MUST load MapLibre's worker from the same origin, not a blob URL, and MUST NOT block
+vessel markers, routes or map controls on land and canal geometry arriving. Geometry requests MUST
+be retried on failure. If WebGL is unavailable, MapLibre fails to start or load its style, or the
+WebGL context is lost, the map MUST switch to an equivalent 2D canvas renderer that draws land and
+canals, projects routes and ports, keeps vessel markers that can still be selected, and provides
+zoom controls.
+
 ### TRADE-1 · Trading views use one validated commercial state
 
 The cargo market, selected-cargo inspector and ship page MUST share the same availability and
@@ -305,6 +314,7 @@ Clause headings and this table must name the same set. The checker in
 | CANAL-1 | `app/sim/canals.js#evaluateCanalAccess` | `tests/canals.test.mjs#Panama accepts Neopanamax dimensions and rejects an over-beam Q-Max-like ship`, `tests/routing.test.mjs#a Q-Max-like ship cannot use Panama and is routed without it`, `tests/browser/fleet.spec.js#canal access shows the limiting dimension and the chosen route` |
 | MAP-1 | `app/map/fleet-map.js#getShipMarker` | `tests/browser/fleet.spec.js#ship markers stay pinned through zoom, pan and viewport resize` |
 | MAP-2 | `app/map/geometry.js#unwrapLongitude` | `tests/routes.test.mjs#a route across the antimeridian fits its true span around the vessel`, `tests/browser/fleet.spec.js#a trans-Pacific route fits its true span rather than the whole world` |
+| MAP-3 | `app/map/fleet-map.js#createFleetMap`, `app/map/fallback-map.js#createFallbackMap` | `tests/browser/fleet.spec.js#the map uses its same-origin worker and renders ships before geometry resolves`, `tests/browser/fleet.spec.js#the map retries geometry that fails to load`, `tests/browser/fleet.spec.js#the map falls back to a canvas renderer when WebGL is unavailable`, `tests/browser/fleet.spec.js#a lost WebGL context switches the live map to the canvas renderer` |
 | TRADE-1 | `app/model/view.js#cargoBoardView` | `tests/browser/fleet.spec.js#cargo market shows validated opportunities and selects one without leaving the board`, `tests/browser/fleet.spec.js#an expired quote removes amounts from the board and open inspector`, `tests/browser/fleet.spec.js#a stale feed masks board and inspector amounts as last known` |
 | BID-1 | `app/model/commercial-view.js#bidView` | `tests/commercial.test.mjs#commercial views mask amounts and block actions when stale, expired or ineligible`, `tests/browser/commercial.spec.js#stale knowledge masks bid amounts and blocks actions without pretending the bid expired`, `tests/browser/commercial.spec.js#expired and withdrawn bids leave the action area and update an open review sheet` |
 | CMD-1 | `app/sim/commands.js#processCommand` | `tests/commercial.test.mjs#duplicate delivery and a replayed instruction id have exactly one effect`, `tests/browser/commercial.spec.js#a lost acknowledgement is reconciled by snapshot and retried with the same instruction id`, `tests/browser/commercial.spec.js#sale workflow records agreement only from a snapshot and commits before confirmation` |

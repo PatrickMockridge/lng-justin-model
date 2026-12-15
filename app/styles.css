@@ -2659,3 +2659,81 @@ a {
   .position-strip { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .coverage-current, .coverage-candidate { flex-direction: column; align-items: flex-start; }
 }
+
+/* Canvas fallback map */
+
+.fallback-map-root {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  background: #071b25;
+}
+
+.fallback-map-canvas {
+  position: absolute;
+  inset: 0;
+  display: block;
+  width: 100%;
+  height: 100%;
+  touch-action: none;
+  cursor: grab;
+}
+
+.fallback-map-canvas:active {
+  cursor: grabbing;
+}
+
+.fallback-map-overlay {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  pointer-events: none;
+}
+
+.fallback-marker {
+  position: absolute;
+  left: 0;
+  top: 0;
+}
+
+.fallback-map-overlay .ship-marker {
+  pointer-events: auto;
+}
+
+.fallback-map-overlay .ship-marker * {
+  pointer-events: none;
+}
+
+.fallback-map-controls {
+  position: absolute;
+  right: 10px;
+  bottom: 14px;
+  z-index: 5;
+  display: flex;
+  flex-direction: column;
+  border: 1px solid var(--line);
+  border-radius: 4px;
+  background: #0b222c;
+  overflow: hidden;
+}
+
+.fallback-map-controls button {
+  width: 29px;
+  height: 29px;
+  border: 0;
+  border-bottom: 1px solid var(--line);
+  background: transparent;
+  color: var(--ink);
+  font-size: 16px;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.fallback-map-controls button:last-child {
+  border-bottom: 0;
+}
+
+.fallback-map-controls button:hover,
+.fallback-map-controls button:focus-visible {
+  background: #123440;
+}

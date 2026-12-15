@@ -1,133 +1,251 @@
 import { alternativesFeature, boundsOf, lineFeature } from './geometry.js';
+import { createFallbackMap } from './fallback-map.js';
+import {
+  createPortMarkerElement,
+  createShipMarkerElement,
+  updatePortMarkerElement,
+  updateShipMarkerElement,
+} from './markers.js';
 
 const EMPTY = { type: 'FeatureCollection', features: [] };
+const STYLE_TIMEOUT_MS = 8_000;
+const DATA_ATTEMPTS = 3;
 
-export async function createFleetMap(container, { onSelectShip }) {
+function delay(ms) {
+  return new Promise((resolve) => setTimeout(resolve, ms));
+}
+
+async function fetchJson(url, attempts) {
+  let lastError = null;
+  for (let attempt = 0; attempt < attempts; attempt += 1) {
+    try {
+      const response = await fetch(url);
+      if (!response.ok) {
+        throw new Error(`failed to load ${url}: HTTP ${response.status}`);
+      }
+      const data = await response.json();
+      if (!data || typeof data !== 'object') {
+        throw new Error(`failed to parse ${url}`);
+      }
+      return data;
+    } catch (error) {
+      lastError = error;
+      if (attempt + 1 < attempts) await delay(150 * (attempt + 1));
+    }
+  }
+  throw lastError;
+}
+
+async function loadMapData() {
   const [land, canals] = await Promise.all([
-    fetch(new URL('../data/land.geojson', import.meta.url)).then((response) => response.json()),
-    fetch(new URL('../data/canals.json', import.meta.url)).then((response) => response.json()),
+    fetchJson(new URL('../data/land.geojson', import.meta.url), DATA_ATTEMPTS),
+    fetchJson(new URL('../data/canals.json', import.meta.url), DATA_ATTEMPTS),
   ]);
-  const canalFeatures = {
+  if (land.type !== 'FeatureCollection' || !Array.isArray(land.features)) {
+    throw new Error('land geometry is not a FeatureCollection');
+  }
+  if (!canals.canals || typeof canals.canals !== 'object') {
+    throw new Error('canal data is missing');
+  }
+  return { land, canals };
+}
+
+function canalFeatures(canals) {
+  return {
     type: 'FeatureCollection',
-    features: Object.values(canals.canals).map((canal) => ({
+    features: Object.values(canals?.canals ?? {}).map((canal) => ({
       type: 'Feature',
       properties: { canalId: canal.id, name: canal.name },
       geometry: { type: 'LineString', coordinates: canal.centerline },
     })),
   };
-  const map = new maplibregl.Map({
-    container,
-    style: {
-      version: 8,
-      sources: {
-        land: { type: 'geojson', data: land },
-        canals: { type: 'geojson', data: canalFeatures },
-      },
-      layers: [
-        { id: 'ocean', type: 'background', paint: { 'background-color': '#071b25' } },
-        {
-          id: 'land',
-          type: 'fill',
-          source: 'land',
-          paint: { 'fill-color': '#17333c', 'fill-opacity': 1 },
-        },
-        {
-          id: 'land-edge',
-          type: 'line',
-          source: 'land',
-          paint: { 'line-color': '#25505b', 'line-width': 0.7 },
-        },
-        {
-          id: 'canal-bank',
-          type: 'line',
-          source: 'canals',
-          layout: { 'line-cap': 'round', 'line-join': 'round' },
-          paint: { 'line-color': '#386c78', 'line-width': 9, 'line-opacity': 0.95 },
-        },
-        {
-          id: 'canal-water',
-          type: 'line',
-          source: 'canals',
-          layout: { 'line-cap': 'round', 'line-join': 'round' },
-          paint: { 'line-color': '#071b25', 'line-width': 5.5 },
-        },
-      ],
-    },
-    center: [18, 22],
-    zoom: 1.12,
-    minZoom: 0.8,
-    maxZoom: 9,
-    attributionControl: false,
-    dragRotate: false,
-    pitchWithRotate: false,
-  });
+}
 
-  map.addControl(new maplibregl.NavigationControl({ showCompass: false }), 'bottom-right');
+function supportsWebGL() {
+  try {
+    const canvas = document.createElement('canvas');
+    return Boolean(canvas.getContext('webgl2') || canvas.getContext('webgl'));
+  } catch {
+    return false;
+  }
+}
+
+function waitForStyle(map) {
+  return new Promise((resolve, reject) => {
+    let settled = false;
+    const cleanup = () => {
+      clearTimeout(timer);
+      map.off('style.load', onStyleLoad);
+      map.off('error', onError);
+      map.off('webglcontextlost', onContextLost);
+    };
+    const finish = (error) => {
+      if (settled) return;
+      settled = true;
+      cleanup();
+      if (error) reject(error);
+      else resolve();
+    };
+    const onStyleLoad = () => finish();
+    const onError = (event) => {
+      const error = event?.error instanceof Error ? event.error : new Error('Map failed to load');
+      finish(error);
+    };
+    const onContextLost = (event) => {
+      event?.preventDefault?.();
+      finish(new Error('WebGL context lost during map startup'));
+    };
+    const timer = setTimeout(() => finish(new Error('Map style did not load')), STYLE_TIMEOUT_MS);
+    map.once('style.load', onStyleLoad);
+    map.on('error', onError);
+    map.on('webglcontextlost', onContextLost);
+    if (map.isStyleLoaded()) finish();
+  });
+}
+
+async function createMapLibreEngine(container, { onSelectShip, onFatal }) {
+  const lib = globalThis.maplibregl;
+  if (!lib || typeof lib.Map !== 'function') {
+    throw new Error('MapLibre is not available');
+  }
+  if (!supportsWebGL()) {
+    throw new Error('WebGL is not available');
+  }
+  if (typeof lib.setWorkerUrl === 'function') {
+    lib.setWorkerUrl(new URL('../vendor/maplibre-gl-csp-worker.js', import.meta.url).href);
+  }
+
+  const style = {
+    version: 8,
+    sources: {
+      land: { type: 'geojson', data: EMPTY },
+      canals: { type: 'geojson', data: EMPTY },
+      track: { type: 'geojson', data: EMPTY, tolerance: 0 },
+      route: { type: 'geojson', data: EMPTY, tolerance: 0 },
+      alternatives: { type: 'geojson', data: EMPTY, tolerance: 0 },
+      'canal-route': { type: 'geojson', data: EMPTY, tolerance: 0 },
+    },
+    layers: [
+      { id: 'ocean', type: 'background', paint: { 'background-color': '#071b25' } },
+      {
+        id: 'land',
+        type: 'fill',
+        source: 'land',
+        paint: { 'fill-color': '#17333c', 'fill-opacity': 1 },
+      },
+      {
+        id: 'land-edge',
+        type: 'line',
+        source: 'land',
+        paint: { 'line-color': '#25505b', 'line-width': 0.7 },
+      },
+      {
+        id: 'canal-bank',
+        type: 'line',
+        source: 'canals',
+        layout: { 'line-cap': 'round', 'line-join': 'round' },
+        paint: { 'line-color': '#386c78', 'line-width': 9, 'line-opacity': 0.95 },
+      },
+      {
+        id: 'canal-water',
+        type: 'line',
+        source: 'canals',
+        layout: { 'line-cap': 'round', 'line-join': 'round' },
+        paint: { 'line-color': '#071b25', 'line-width': 5.5 },
+      },
+      {
+        id: 'track-line',
+        type: 'line',
+        source: 'track',
+        layout: { 'line-cap': 'round', 'line-join': 'round' },
+        paint: { 'line-color': '#6edbd0', 'line-width': 2, 'line-opacity': 0.55 },
+      },
+      {
+        id: 'route-line',
+        type: 'line',
+        source: 'route',
+        layout: { 'line-cap': 'round', 'line-join': 'round' },
+        paint: {
+          'line-color': '#8ad7ff',
+          'line-width': 2.2,
+          'line-opacity': 0.9,
+          'line-dasharray': [1.6, 1.4],
+        },
+      },
+      {
+        id: 'canal-route-line',
+        type: 'line',
+        source: 'canal-route',
+        layout: { 'line-cap': 'round', 'line-join': 'round' },
+        paint: { 'line-color': '#f2c46c', 'line-width': 3.2, 'line-opacity': 0.95 },
+      },
+      {
+        id: 'alternative-lines',
+        type: 'line',
+        source: 'alternatives',
+        layout: { 'line-cap': 'round', 'line-join': 'round' },
+        paint: {
+          'line-color': '#f1c36b',
+          'line-width': 1.6,
+          'line-opacity': 0.82,
+          'line-dasharray': [0.8, 1.6],
+        },
+      },
+    ],
+  };
+
+  let map;
+  try {
+    map = new lib.Map({
+      container,
+      style,
+      center: [18, 22],
+      zoom: 1.12,
+      minZoom: 0.8,
+      maxZoom: 9,
+      attributionControl: false,
+      dragRotate: false,
+      pitchWithRotate: false,
+    });
+  } catch (error) {
+    throw error instanceof Error ? error : new Error(String(error));
+  }
+
+  map.addControl(new lib.NavigationControl({ showCompass: false }), 'bottom-right');
   map.addControl(
-    new maplibregl.AttributionControl({
+    new lib.AttributionControl({
       compact: true,
       customAttribution: 'Simulated fleet. Land: Natural Earth.',
     }),
     'bottom-right',
   );
 
-  await new Promise((resolve) => {
-    if (map.loaded()) resolve();
-    else map.once('load', resolve);
-  });
+  let disposed = false;
+  let contextLost = false;
+  const onContextLost = (event) => {
+    event?.preventDefault?.();
+    if (disposed || contextLost) return;
+    contextLost = true;
+    onFatal?.(new Error('WebGL context lost'));
+  };
+  map.on('webglcontextlost', onContextLost);
 
-  for (const id of ['track', 'route', 'alternatives', 'canal-route']) {
-    map.addSource(id, { type: 'geojson', data: EMPTY, tolerance: 0 });
+  try {
+    await waitForStyle(map);
+  } catch (error) {
+    disposed = true;
+    try {
+      map.remove();
+    } catch {
+      // The map never finished starting; removing it is best effort.
+    }
+    throw error;
   }
-  map.addLayer({
-    id: 'track-line',
-    type: 'line',
-    source: 'track',
-    layout: { 'line-cap': 'round', 'line-join': 'round' },
-    paint: { 'line-color': '#6edbd0', 'line-width': 2, 'line-opacity': 0.55 },
-  });
-  map.addLayer({
-    id: 'route-line',
-    type: 'line',
-    source: 'route',
-    layout: { 'line-cap': 'round', 'line-join': 'round' },
-    paint: {
-      'line-color': '#8ad7ff',
-      'line-width': 2.2,
-      'line-opacity': 0.9,
-      'line-dasharray': [1.6, 1.4],
-    },
-  });
-  map.addLayer({
-    id: 'canal-route-line',
-    type: 'line',
-    source: 'canal-route',
-    layout: { 'line-cap': 'round', 'line-join': 'round' },
-    paint: { 'line-color': '#f2c46c', 'line-width': 3.2, 'line-opacity': 0.95 },
-  });
-  map.addLayer({
-    id: 'alternative-lines',
-    type: 'line',
-    source: 'alternatives',
-    layout: { 'line-cap': 'round', 'line-join': 'round' },
-    paint: {
-      'line-color': '#f1c36b',
-      'line-width': 1.6,
-      'line-opacity': 0.82,
-      'line-dasharray': [0.8, 1.6],
-    },
-  });
-
-  for (const canal of Object.values(canals.canals)) {
-    const midpoint = canal.centerline[Math.floor(canal.centerline.length / 2)];
-    const element = document.createElement('div');
-    element.className = 'canal-label';
-    element.textContent = canal.name;
-    new maplibregl.Marker({ element, anchor: 'left' }).setLngLat(midpoint).addTo(map);
-  }
+  if (disposed) throw new Error('Map was disposed during startup');
 
   const shipMarkers = new Map();
   const portMarkers = new Map();
+  const canalMarkers = new Map();
   let fittedShipId = null;
 
   function getShipMarker(ship) {
@@ -135,18 +253,9 @@ export async function createFleetMap(container, { onSelectShip }) {
     if (entry) return entry;
     const root = document.createElement('div');
     root.className = 'ship-marker-root';
-    const element = document.createElement('button');
-    element.type = 'button';
-    element.className = 'ship-marker';
-    element.dataset.shipId = ship.id;
-    element.innerHTML =
-      '<span class="ship-glyph" aria-hidden="true"><span class="ship-arrow"></span></span><span class="ship-open-mark" aria-hidden="true"></span>';
-    element.addEventListener('click', (event) => {
-      event.stopPropagation();
-      onSelectShip(ship.id);
-    });
+    const element = createShipMarkerElement(ship, onSelectShip);
     root.appendChild(element);
-    const marker = new maplibregl.Marker({ element: root, anchor: 'center' })
+    const marker = new lib.Marker({ element: root, anchor: 'center' })
       .setLngLat(ship.coordinates)
       .addTo(map);
     entry = { marker, root, element };
@@ -162,17 +271,7 @@ export async function createFleetMap(container, { onSelectShip }) {
       marker.setLngLat(ship.coordinates);
       const selected = ship.id === selectedShipId;
       root.classList.toggle('is-selected-marker', selected);
-      element.classList.toggle('is-selected', selected);
-      element.dataset.status = ship.navigationStatus;
-      element.dataset.cargo = ship.cargoStatus;
-      element.dataset.lon = ship.coordinates[0];
-      element.dataset.lat = ship.coordinates[1];
-      element.setAttribute(
-        'aria-label',
-        `${ship.name}, ${ship.navigationStatusLabel}, ${ship.cargoStatusLabel} cargo${selected ? ', selected' : ''}`,
-      );
-      element.title = `${ship.name} · ${ship.navigationStatusLabel} · ${ship.cargoStatusLabel}`;
-      element.querySelector('.ship-arrow').style.transform = `rotate(${ship.headingDeg}deg)`;
+      updateShipMarkerElement(element, ship, selected);
     }
     for (const [id, entry] of shipMarkers) {
       if (!seen.has(id)) {
@@ -188,15 +287,13 @@ export async function createFleetMap(container, { onSelectShip }) {
       seen.add(port.id);
       let marker = portMarkers.get(port.id);
       if (!marker) {
-        const element = document.createElement('div');
-        element.className = 'port-marker';
-        element.innerHTML = '<span class="port-dot" aria-hidden="true"></span><span class="port-label"></span>';
-        marker = new maplibregl.Marker({ element, anchor: 'left' })
+        const element = createPortMarkerElement();
+        marker = new lib.Marker({ element, anchor: 'left' })
           .setLngLat(port.coordinates)
           .addTo(map);
         portMarkers.set(port.id, marker);
       }
-      marker.getElement().querySelector('.port-label').textContent = port.name;
+      updatePortMarkerElement(marker.getElement(), port);
       marker.setLngLat(port.coordinates);
     }
     for (const [id, marker] of portMarkers) {
@@ -209,7 +306,7 @@ export async function createFleetMap(container, { onSelectShip }) {
 
   function clearRoutes() {
     for (const id of ['track', 'route', 'alternatives', 'canal-route']) {
-      map.getSource(id).setData(EMPTY);
+      map.getSource(id)?.setData(EMPTY);
     }
     updatePortMarkers([]);
   }
@@ -283,11 +380,30 @@ export async function createFleetMap(container, { onSelectShip }) {
     );
   }
 
-  const observer = new ResizeObserver(() => map.resize());
-  observer.observe(container);
+  const observer =
+    typeof ResizeObserver === 'function' ? new ResizeObserver(() => map.resize()) : null;
+  observer?.observe(container);
+  const onWindowResize = () => map.resize();
+  if (!observer) window.addEventListener('resize', onWindowResize);
 
   return {
+    setData({ land, canals }) {
+      if (disposed) return;
+      map.getSource('land')?.setData(land);
+      map.getSource('canals')?.setData(canalFeatures(canals));
+      for (const element of canalMarkers.values()) element.remove();
+      canalMarkers.clear();
+      for (const canal of Object.values(canals?.canals ?? {})) {
+        const midpoint = canal.centerline[Math.floor(canal.centerline.length / 2)];
+        const element = document.createElement('div');
+        element.className = 'canal-label';
+        element.textContent = canal.name;
+        new lib.Marker({ element, anchor: 'left' }).setLngLat(midpoint).addTo(map);
+        canalMarkers.set(canal.id, element);
+      }
+    },
     update(snapshot, ships, selectedShipId, { fit = false, live = false } = {}) {
+      if (disposed) return;
       updateShipMarkers(ships, selectedShipId);
       updateRoutes(snapshot, selectedShipId, live);
       if (fit && selectedShipId && fittedShipId !== selectedShipId) {
@@ -297,12 +413,99 @@ export async function createFleetMap(container, { onSelectShip }) {
       if (!selectedShipId) fittedShipId = null;
     },
     showFleetView() {
+      if (disposed) return;
       fittedShipId = null;
       clearRoutes();
       map.easeTo({ center: [18, 22], zoom: 1.12, duration: 350 });
     },
     resize() {
+      if (disposed) return;
       map.resize();
+    },
+    destroy() {
+      if (disposed) return;
+      disposed = true;
+      observer?.disconnect();
+      if (!observer) window.removeEventListener('resize', onWindowResize);
+      map.off('webglcontextlost', onContextLost);
+      try {
+        map.remove();
+      } catch {
+        // A lost context cannot be removed cleanly in every browser.
+      }
+    },
+  };
+}
+
+export async function createFleetMap(container, { onSelectShip }) {
+  let current = null;
+  let engine = null;
+  let latest = null;
+  let loadedData = null;
+  let disposed = false;
+
+  function applyLatest(target) {
+    if (!target || !latest) return;
+    target.update(latest.snapshot, latest.ships, latest.selectedShipId, latest.options);
+  }
+
+  function switchToFallback() {
+    if (disposed || engine === 'canvas') return;
+    const previous = current;
+    current = null;
+    previous?.destroy?.();
+    container.replaceChildren();
+    const fallback = createFallbackMap(container, { onSelectShip, ...(loadedData ?? {}) });
+    current = fallback;
+    engine = 'canvas';
+    container.dataset.mapEngine = 'canvas';
+    applyLatest(fallback);
+  }
+
+  try {
+    current = await createMapLibreEngine(container, {
+      onSelectShip,
+      onFatal: switchToFallback,
+    });
+    engine = 'maplibre';
+    container.dataset.mapEngine = 'maplibre';
+  } catch {
+    switchToFallback();
+  }
+
+  loadMapData()
+    .then((data) => {
+      if (disposed) return;
+      loadedData = data;
+      current?.setData?.(data);
+      container.dataset.mapData = 'ready';
+    })
+    .catch(() => {
+      if (disposed) return;
+      container.dataset.mapData = 'unavailable';
+    });
+
+  return {
+    update(snapshot, ships, selectedShipId, options = {}) {
+      latest = { snapshot, ships, selectedShipId, options };
+      if (!current) return;
+      try {
+        current.update(snapshot, ships, selectedShipId, options);
+      } catch (error) {
+        if (engine === 'maplibre') switchToFallback();
+        else throw error;
+      }
+    },
+    showFleetView() {
+      current?.showFleetView();
+    },
+    resize() {
+      current?.resize();
+    },
+    destroy() {
+      disposed = true;
+      current?.destroy?.();
+      current = null;
     },
   };
 }

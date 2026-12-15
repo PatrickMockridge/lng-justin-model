@@ -99,7 +99,9 @@ node scripts/serve-dist.mjs
 
 Open <http://127.0.0.1:4173/lng-justin-model/>. The map shows a simulated fleet of 26 LNG
 carriers moving along validated sea routes, including Suez and Panama transits. Vessel markers
-are anchored to the map projection through zoom, pan and resize.
+are anchored to the map projection through zoom, pan and resize. MapLibre's worker is served from
+the same origin, geometry loading is retried and does not delay vessels, and a 2D canvas map
+takes over if WebGL is unavailable or lost.
 
 The **simulation bar** shows simulation time, feed sequence, connection state, pause/resume and
 speed. Pausing freezes the simulated market and the ships together: deadlines, bid validity,
