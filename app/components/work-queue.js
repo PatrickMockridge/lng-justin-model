@@ -8,7 +8,11 @@ function renderItem(item) {
       : `${formatDuration(item.remainingMs)} left · simulation ${formatUtcTime(item.deadlineMs)}`;
   return `
     <div class="queue-entry" data-key="queue-${escapeHtml(item.id)}" data-testid="queue-item" data-kind="${escapeHtml(item.kind)}" data-cargo-id="${escapeHtml(item.cargoId ?? '')}" data-deadline-ms="${item.deadlineMs}">
-      <button type="button" class="queue-item" data-action="select-cargo" data-cargo-id="${escapeHtml(item.cargoId ?? '')}">
+      <button type="button" class="queue-item" ${
+        item.kind === 'offer-expiry'
+          ? `data-action="review-offer" data-offer-id="${escapeHtml(item.offerId)}" data-offer-version="${item.offerVersion}"`
+          : `data-action="select-cargo" data-cargo-id="${escapeHtml(item.cargoId ?? '')}"`
+      }>
         <span class="queue-item-title">${escapeHtml(item.title)}</span>
         <span class="queue-item-detail">${escapeHtml(item.detail)}</span>
         <span class="queue-item-meta">

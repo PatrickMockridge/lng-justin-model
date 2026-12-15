@@ -74,6 +74,12 @@ limits are synthetic scenario inputs described in
 demo template, not a market standard. Buyers are deterministic from the scenario seed and
 cargo facts and never read the desk valuation model or indicative reference quote.
 
+Contract offers, origin and destination clauses, voyage fixtures, scenario tracks and their price
+or terminal events are likewise synthetic scenario inputs. The trading-house scenario result is a
+bounded ledger of feed-priced contracts and physical deliveries; it is not cash accounting, a
+forecast or the Rust advisory valuation model. Fewer than the required assumptions still produce
+no model value, separately from those authoritative results.
+
 ## What is not sourced
 
 The prices, routes, ships and cargoes are simulated. No result in the demonstration is a

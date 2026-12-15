@@ -12,7 +12,7 @@ specification is stale; resolve the disagreement and update both in the same cha
 | --- | --- |
 | [`docs/ui-specification.md`](docs/ui-specification.md) | Map anchoring, the commercial cargo desk, live DOM stability and the UI change gate. Read this before any change under `app/`, `tests/browser/` or browser styling. |
 | [`docs/fleet-ui-contract.md`](docs/fleet-ui-contract.md) | Observable UI clauses, ownership of feed data and presentation, and the clause-to-test traceability table. |
-| [`docs/commercial-model.md`](docs/commercial-model.md) | The demo commercial contract: versioned firm bids, instructions, reservations, agreements, contracts, limits, diversion effectiveness, model provenance and operator scripts. Read before changing `app/sim/commercial.js`, `app/sim/commands.js`, `app/sim/buyers.js`, commercial views or trade controls. |
+| [`docs/commercial-model.md`](docs/commercial-model.md) | The demo commercial model: volume contracts, route-locked voyages, spot cargoes, nomination roles, versioned offers and bids, scenario branches, limits, diversion effectiveness, simulated contract results, model provenance and operator scripts. Read before changing `app/sim/`, commercial views or trade controls. |
 | [`docs/canals.md`](docs/canals.md) | Suez and Panama rule snapshots, vessel limits, canal geometry and routing. Read before changing canal data, rules or routes. |
 | [`docs/model.md`](docs/model.md) | The Rust valuation model, its state and assumptions. |
 | [`docs/provenance.md`](docs/provenance.md) | The basis of simulated inputs, market data and bundled geography. |
@@ -48,7 +48,7 @@ npm run verify:ui
 
 Also run the relevant checks when touching these areas:
 
-- Contract, traceability or commercial rules: `npm run check:state` and `tests/commercial.test.mjs`.
+- Contract, traceability or commercial rules: `npm run check:state`, `tests/commercial.test.mjs` and `tests/contracts.test.mjs`.
 - Route or canal geometry: `node tools/routes/route_geometry.mjs` and `npm run test:unit`.
 - Rust core or bindings: `cargo test --workspace` and the Python binding tests.
 - Python analysis: `python -m unittest discover -s bindings/python/tests -v`.

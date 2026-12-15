@@ -9,7 +9,7 @@ import {
   ports,
 } from '../fixtures.mjs';
 
-const BASE = 'http://127.0.0.1:4173/lng-justin-model/';
+const BASE = `http://127.0.0.1:${process.env.LNG_TEST_PORT || 4173}/lng-justin-model/`;
 const routeData = JSON.parse(
   readFileSync(new URL('../../app/data/routes.json', import.meta.url)),
 );

@@ -5,7 +5,7 @@
   "scripts": {
     "serve:dist": "node scripts/serve-dist.mjs",
     "check:state": "node scripts/check-state-spec.mjs",
-    "test:unit": "node --test tests/canals.test.mjs tests/routing.test.mjs tests/view.test.mjs tests/sim.test.mjs tests/routes.test.mjs tests/commercial.test.mjs tests/valuation.test.mjs",
+    "test:unit": "node --test tests/canals.test.mjs tests/routing.test.mjs tests/view.test.mjs tests/sim.test.mjs tests/routes.test.mjs tests/commercial.test.mjs tests/contracts.test.mjs tests/valuation.test.mjs",
     "test:routes": "node --test tests/routes.test.mjs",
     "test:browser": "playwright test",
     "verify:ui": "npm run check:state && npm run test:unit && ./scripts/build-app.sh && npm run test:browser"

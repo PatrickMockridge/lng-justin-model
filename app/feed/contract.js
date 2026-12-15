@@ -20,7 +20,7 @@
  */
 
 export const SNAPSHOT_SCHEMA_VERSION = 2;
-export const COMMERCIAL_SCHEMA_VERSION = 1;
+export const COMMERCIAL_SCHEMA_VERSION = 2;
 
 export const CONNECTION = Object.freeze({
   live: 'live',
@@ -116,9 +116,63 @@ export function isInstructionRecord(value) {
   return Boolean(
     isObject(value) &&
       isString(value.id) &&
-      ['submitCargoSale', 'submitDiversion'].includes(value.type) &&
+      [
+        'submitCargoSale',
+        'submitDiversion',
+        'acceptContractOffer',
+        'nominateCargoToContract',
+        'releaseNomination',
+      ].includes(value.type) &&
       ['received', 'processing', 'rejected', 'completed'].includes(value.status) &&
       isFiniteNumber(value.receivedAtMs),
+  );
+}
+
+export function isPolicyRecord(value) {
+  return Boolean(
+    isObject(value) &&
+      ['fixed', 'flexible'].includes(value.mode) &&
+      Array.isArray(value.portIds) &&
+      value.portIds.length > 0 &&
+      value.portIds.every((portId) => isString(portId)) &&
+      ['none', 'house', 'counterparty'].includes(value.chooser),
+  );
+}
+
+export function isOfferRecord(value) {
+  return Boolean(
+    isObject(value) &&
+      isString(value.id) &&
+      isString(value.offerId) &&
+      Number.isInteger(value.version) &&
+      isString(value.title) &&
+      ['volume', 'voyage', 'spot'].includes(value.kind) &&
+      ['supply', 'demand', 'movement'].includes(value.side) &&
+      isString(value.counterpartyId) &&
+      isString(value.counterpartyName) &&
+      isPolicyRecord(value.originPolicy) &&
+      isPolicyRecord(value.destinationPolicy) &&
+      isFiniteNumber(value.publishedAtMs) &&
+      isFiniteNumber(value.expiresAtMs) &&
+      value.expiresAtMs > value.publishedAtMs &&
+      ['pending', 'open', 'accepted', 'withdrawn', 'expired'].includes(value.status),
+  );
+}
+
+export function isNominationRecord(value) {
+  return Boolean(
+    isObject(value) &&
+      isString(value.id) &&
+      isString(value.contractId) &&
+      isString(value.contractKind) &&
+      isString(value.contractSide) &&
+      ['source', 'movement', 'delivery'].includes(value.role) &&
+      isString(value.cargoId) &&
+      Number.isInteger(value.cargoRevision) &&
+      isString(value.originPortId) &&
+      isString(value.destinationPortId) &&
+      ['active', 'impaired', 'fulfilled', 'released', 'expired'].includes(value.state) &&
+      isFiniteNumber(value.nominatedAtMs),
   );
 }
 
@@ -137,6 +191,36 @@ export function isAgreementRecord(value) {
 }
 
 export function isContractRecord(value) {
+  if (!isObject(value)) return false;
+  if (value.kind != null) {
+    if (!['volume', 'voyage', 'spot'].includes(value.kind)) return false;
+    if (!['supply', 'demand', 'movement'].includes(value.side)) return false;
+    if (!isString(value.id) || !isString(value.title)) return false;
+    if (!isPolicyRecord(value.originPolicy) || !isPolicyRecord(value.destinationPolicy)) {
+      return false;
+    }
+    if (!isFiniteNumber(value.signedAtMs) || !isObject(value.obligations)) return false;
+    if (value.kind === 'volume') {
+      return Boolean(
+        isFiniteNumber(value.quantityGJ) &&
+          isFiniteNumber(value.priceUsdPerGj) &&
+          isObject(value.window),
+      );
+    }
+    if (value.kind === 'voyage') {
+      return Boolean(
+        isString(value.vesselId) &&
+          isString(value.loadPortId) &&
+          isString(value.dischargePortId) &&
+          isFiniteNumber(value.chargeUsd),
+      );
+    }
+    return Boolean(
+      isString(value.cargoId) &&
+        isString(value.destinationPortId) &&
+        isFiniteNumber(value.totalContractValueUsd),
+    );
+  }
   return Boolean(
     isObject(value) &&
       isString(value.id) &&
@@ -151,7 +235,7 @@ export function isContractRecord(value) {
 
 export function isCommercialSnapshot(value) {
   if (!isObject(value)) return false;
-  if (value.schemaVersion !== COMMERCIAL_SCHEMA_VERSION) return false;
+  if (value.schemaVersion !== 1 && value.schemaVersion !== 2) return false;
   if (!isObject(value.template) || !isString(value.template.id)) return false;
   if (!Array.isArray(value.buyers)) return false;
   if (!Array.isArray(value.bids) || !value.bids.every(isBidRecord)) return false;
@@ -177,6 +261,24 @@ export function isCommercialSnapshot(value) {
   if (!isObject(value.commitments)) return false;
   if (!isObject(value.limits) || !isObject(value.limits.usage)) return false;
   if (!Array.isArray(value.audit)) return false;
+  if (value.schemaVersion === 2) {
+    if (!Array.isArray(value.offers) || !value.offers.every(isOfferRecord)) return false;
+    if (
+      !Array.isArray(value.nominations) ||
+      !value.nominations.every(isNominationRecord)
+    ) {
+      return false;
+    }
+    if (!Array.isArray(value.deliveries)) return false;
+    if (!Array.isArray(value.ledger)) return false;
+    if (
+      !isObject(value.portfolio) ||
+      !isObject(value.portfolio.result) ||
+      !isObject(value.portfolio.campaign)
+    ) {
+      return false;
+    }
+  }
   return true;
 }
 

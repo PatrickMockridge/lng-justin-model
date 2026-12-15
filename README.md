@@ -121,8 +121,22 @@ does. Submission produces an instruction status, not a success message; agreemen
 and documentary confirmation appear only when snapshots record them. Expired, withdrawn and
 superseded instruments remain in history without amounts.
 
+The **Position** tab is the trading-house book. It separates three instruments by structure and
+wording: **volume contracts** fix energy over a period with explicit origin and destination
+clauses and a named chooser; **route-locked voyages** fix a vessel and `A → B`, so their cargo must
+load at A and discharge at B; **spot cargoes** fix a named cargo, origin and energy, with the
+destination chosen through the firm-bid flow. Counterparty offers can be accepted from the
+position, and the cargo workspace shows source, movement and delivery nominations separately
+from market bids. One cargo can serve all three roles at once. Flexible choices never move a ship;
+a physically true destination comes first, and only an effective diversion changes a route.
+Deterministic scenario tracks change prices, demand and terminal acceptance at simulation
+checkpoints. The player can branch from a checkpoint into another future; the worker verifies the
+prefix before replaying each branch and compares obligation cover, flexibility, blocks and a
+bounded simulated contract ledger.
+
 The **Trade book** tab shows risk limits over reservations and commitments, cargo commitment
-states, agreements, confirmed contracts with obligations, and the commercial audit trail. The
+states, agreements, signed and confirmed contracts grouped by kind, and the commercial audit
+trail. The
 **Fleet** tab filters vessels by name, navigation status and cargo state. Selecting a ship opens
 its own link, `#/ships/<id>`, with its cargo and commercial terms before position, track,
 projected route and canal access. A ship that does not fit a canal's length, beam, draft or air
@@ -133,9 +147,10 @@ observation and, while its diversion window is open, reference diversion value a
 destinations. Locked cargo and ships without cargo show no economics. No current quote or amount
 is displayed when the feed is not live; stale connection masks amounts and blocks new actions
 without rewriting bid validity or commercial state. The demo uses one explicitly labelled sale
-template and simulated terminal acceptance; buyer-side offers, partial cargoes, counteroffers,
-amendments, multiple live bids per cargo, cash, margin, settlement, invoicing and P&L are not
-modelled. All commercial definitions and the three operator scripts are in
+template and simulated terminal acceptance; negotiation, rival houses, partial physical cargoes,
+amendments to signed contracts, cash, margin, settlement, invoicing, tax and full accounting are
+not modelled. The simulated contract ledger is a bounded scenario result, not the advisory
+valuation model. All commercial definitions and the operator scripts are in
 [`docs/commercial-model.md`](docs/commercial-model.md). The simulation is labelled throughout.
 The page loads no remote map tiles: land geometry, routes, the MapLibre browser build and the
 compiled core WASM are served from the site.

@@ -209,6 +209,61 @@ disclosures, keyboard focus, selection, text selection and scroll position MUST 
 that leaves the selected entity in the fleet. Changing vessel or cargo identity may replace that
 entity's detail.
 
+### KIND-1 · Volume contracts, route-locked voyages and spot cargoes are distinct
+
+The Position workspace MUST present three separately headed instruments. A volume contract MUST
+lead with energy and period; a route-locked voyage with vessel and A → B; a spot cargo with the
+named cargo, its fixed origin and energy. Kind MUST be written in words wherever a contract is
+referenced and MUST NOT be carried by colour alone. The same kind name MUST travel to the trade
+book and cargo workspace.
+
+### POLICY-1 · Fixed and flexible clauses name their chooser
+
+Every contract and offer MUST state an origin policy and a destination policy: a fixed port, or an
+explicit set with `house`, `counterparty` or no chooser. The review sheet MUST read those clauses
+back before acceptance. There MUST be no implicit "any port".
+
+### NOM-1 · Nominations attach one cargo to one role of one contract
+
+A cargo MAY serve a source, a movement and a delivery nomination at once. It MUST NOT hold two live
+nominations in the same role. Contract capacity MUST be derived from counted nominations, and a
+release MUST return capacity explicitly. Confirming a spot sale MUST create its spot contract and
+delivery nomination together.
+
+### LOCK-1 · A route-locked voyage fixes origin and destination
+
+A live movement nomination on a route-locked voyage MUST admit only its named vessel, load port
+and discharge port. A diversion to another destination MUST be blocked with a visible code and
+reason while that nomination is live. Releasing the nomination MUST remove the block and record the
+release. The cargo workspace MUST show the same block before submission.
+
+### PLAN-1 · Contract choice never moves a ship
+
+A nomination that selects a destination MUST require the accepted physical plan to already name
+that port. Choosing within a flexible clause MUST NOT change a route. Only an effective diversion
+in the existing physical authority may change a ship's destination.
+
+### SCEN-1 · Scenario conditions change only at simulation time
+
+Scenario events MUST carry stable ids and simulation times and MUST be applied once by the
+authority. Events MAY change price indices, demand and terminal acceptance; they MUST NOT move a
+ship or rewrite a route. Checkpoints and the horizon MUST come from the selected scenario track.
+
+### BRANCH-1 · A branch is a verified replay, not a second authority
+
+A branch MAY start only at a recorded checkpoint. The worker MUST replay the parent's commands
+before the fork under the branch future, verify that the physical and commercial snapshots agree
+at the fork, and only then accept the divergence. The page MUST NOT compute branch results.
+
+### RESULT-1 · Scenario results are bounded, authoritative and separate from valuation
+
+Obligation cover, flexibility used, contract blocks and simulated contract contribution MUST come
+from contracts, nominations, delivery evidence and rejection records. Contribution MUST recognise
+term and spot amounts only on physical delivery, using feed-provided contract prices, and MUST NOT
+be presented as cash, margin, tax, discounting, a forecast or the advisory valuation model.
+Amounts MUST be withheld while the feed is not live. A comparison MUST keep same-scenario choices
+and different futures distinct.
+
 ## Navigation and failure
 
 ### NAV-1 · Only the ship identity is in the URL
@@ -262,6 +317,14 @@ Clause headings and this table must name the same set. The checker in
 | AUDIT-1 | `app/model/commercial-view.js#historyView` | `tests/commercial.test.mjs#expired, withdrawn and superseded bids are rejected with visible reasons`, `tests/browser/commercial.spec.js#diversion submission waits for operational acceptance; refusal does nothing and acceptance moves the destination` |
 | CLOCK-1 | `app/sim/commercial.js#createCommercialAuthority` | `tests/commercial.test.mjs#the same seed and ordered commands produce identical snapshots and replay`, `tests/commercial.test.mjs#chunked advances match one advance and wall-clock time does not change the outcome`, `tests/browser/commercial.spec.js#real feed: pause freezes simulation time, resume advances, and a sale commits after agreement and confirmation` |
 | INDEP-1 | `app/sim/buyers.js#createBuyerRequirement` | `tests/commercial.test.mjs#buyer requirements are deterministic and independent of quotes and the desk model` |
+| KIND-1 | `app/components/position-lanes.js#renderPositionTab` | `tests/browser/position.spec.js#position distinguishes volume contracts, route-locked voyages and spot cargoes and accepts an offer` |
+| POLICY-1 | `app/model/portfolio-view.js#policyView` | `tests/browser/position.spec.js#position distinguishes volume contracts, route-locked voyages and spot cargoes and accepts an offer`, `tests/contracts.test.mjs#a route-locked voyage fixes its vessel and both ports; volume clauses allow only their sets` |
+| NOM-1 | `app/sim/contracts.js#nominationEligibility` | `tests/contracts.test.mjs#one cargo can perform source, movement and delivery contracts at once`, `tests/contracts.test.mjs#confirming a spot sale creates the spot contract and delivery nomination atomically`, `tests/contracts.test.mjs#nomination is idempotent, capacity is released explicitly, and delivery is recognised once` |
+| LOCK-1 | `app/sim/contracts.js#destinationBlockedByNomination` | `tests/contracts.test.mjs#a live route-locked nomination blocks an off-route diversion until it is released`, `tests/browser/position.spec.js#one cargo serves source, route-locked movement and delivery; the route lock blocks an off-route diversion` |
+| PLAN-1 | `app/sim/commands.js#nominateCargoToContract` | `tests/contracts.test.mjs#a nomination cannot use an origin or destination outside the contract clauses` |
+| SCEN-1 | `app/sim/portfolio.js#applyCampaignEvents` | `tests/contracts.test.mjs#scenario events apply at their simulation time and later tenders use the shifted price` |
+| BRANCH-1 | `app/sim/worker.js#createForkRun` | `tests/browser/position.spec.js#a checkpoint branch replays the prefix and compares the same book against another future` |
+| RESULT-1 | `app/sim/portfolio.js#portfolioResult` | `tests/contracts.test.mjs#nomination is idempotent, capacity is released explicitly, and delivery is recognised once`, `tests/browser/position.spec.js#a checkpoint branch replays the prefix and compares the same book against another future` |
 | STATE-1 | `app/components/morph.js#morphHtml` | `tests/browser/fleet.spec.js#a snapshot tick keeps an open disclosure and keyboard focus stable` |
 | NAV-1 | `app/app.js#routeFromLocation` | `tests/browser/fleet.spec.js#fleet updates without reload and ship links survive reload` |
 | ERR-1 | `app/model/view.js#shipView` | `tests/browser/fleet.spec.js#an unknown ship link has an explicit not-found state` |

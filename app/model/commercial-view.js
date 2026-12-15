@@ -9,6 +9,11 @@
  */
 
 import { CONNECTION } from '../feed/contract.js';
+import {
+  destinationBlockedByNomination,
+  isLiveNomination,
+  liveNominationFor,
+} from '../sim/contracts.js';
 
 const BID_VALIDITY_LABELS = {
   current: 'Current',
@@ -51,10 +56,13 @@ export const BLOCK_LABELS = {
   'destination-changed': 'Destination changed',
   'cargo-reserved': 'Cargo reserved',
   'cargo-committed': 'Cargo committed',
+  'delivery-nominated': 'Delivery already nominated',
+  'sale-contract-destination-locked': 'Blocked by a live contract',
   'diversion-pending': 'Diversion pending',
   'diversion-effective': 'Diversion effective',
   'diversion-window-closed': 'Diversion window closed',
   'destination-not-eligible': 'Destination not eligible',
+  'diversion-contract-locked': 'Blocked by a live contract',
   'risk-limit': 'Risk limit',
 };
 
@@ -98,6 +106,32 @@ function cargoIneligibility(snapshot, bid) {
   }
   if (commitment?.state === 'committed') {
     return { code: 'cargo-committed', detail: 'Cargo is already committed under an agreement.' };
+  }
+  if (
+    liveNominationFor(
+      snapshot.commercial?.nominations ?? [],
+      bid.cargoId,
+      'delivery',
+    )
+  ) {
+    return {
+      code: 'delivery-nominated',
+      detail: 'Cargo delivery is already nominated to another contract.',
+    };
+  }
+  const contractDestinationBlock = destinationBlockedByNomination({
+    contractsById: new Map(
+      (snapshot.commercial?.contracts ?? []).map((contract) => [contract.id, contract]),
+    ),
+    nominations: snapshot.commercial?.nominations ?? [],
+    cargoId: bid.cargoId,
+    destinationPortId: bid.destinationPortId,
+  });
+  if (contractDestinationBlock) {
+    return {
+      code: 'sale-contract-destination-locked',
+      detail: contractDestinationBlock.reason,
+    };
   }
   const activeRequest = (snapshot.commercial?.diversionRequests ?? []).find(
     (request) =>
@@ -327,17 +361,30 @@ export function diversionView(snapshot, connection, right) {
       detail: `A diversion request is already ${activeRequest.stateLabel.toLowerCase()}.`,
     };
   }
+  const contractsById = new Map(
+    (snapshot.commercial?.contracts ?? []).map((contract) => [contract.id, contract]),
+  );
   const destinations = (right.eligibleDestinations ?? []).map((destination) => {
-    const actionable = live && status === 'open' && !baseBlock;
+    const contractBlock =
+      baseBlock || !live || status !== 'open'
+        ? null
+        : destinationBlockedByNomination({
+            contractsById,
+            nominations: snapshot.commercial?.nominations ?? [],
+            cargoId: right.cargoId,
+            destinationPortId: destination.portId,
+          });
+    const actionable = live && status === 'open' && !baseBlock && !contractBlock;
+    const blockCode = baseBlock?.code ?? contractBlock?.code ?? null;
     return {
       ...destination,
       portName: portName(snapshot, destination.portId),
       chargeUsd: chargeVisible ? destination.chargeUsd : null,
       chargeBasis: destination.chargeBasis,
       actionable,
-      blockCode: baseBlock?.code ?? null,
-      blockLabel: baseBlock ? BLOCK_LABELS[baseBlock.code] ?? baseBlock.code : null,
-      blockDetail: baseBlock?.detail ?? null,
+      blockCode,
+      blockLabel: blockCode ? BLOCK_LABELS[blockCode] ?? blockCode : null,
+      blockDetail: baseBlock?.detail ?? contractBlock?.reason ?? null,
     };
   });
   return {
@@ -461,16 +508,39 @@ function authorityInstructionView(snapshot, instruction) {
     detail = bid
       ? `Sale of ${vesselNameForCargo(snapshot, instruction.cargoId)} to ${bid.buyerName} at ${portName(snapshot, bid.destinationPortId)} (${bid.bidId} v${bid.version})`
       : `Sale instruction for ${vesselNameForCargo(snapshot, instruction.cargoId)}`;
-  } else {
+  } else if (instruction.type === 'submitDiversion') {
     const port = request?.destinationPortId ?? instruction.destinationPortId;
     detail = request
       ? `Diversion to ${portName(snapshot, port)} — ${DIVERSION_STATE_LABELS[request.state] ?? request.state}`
       : `Diversion instruction for ${vesselNameForCargo(snapshot, instruction.cargoId)}`;
+  } else if (instruction.type === 'acceptContractOffer') {
+    const offer = (commercial.offers ?? []).find(
+      (candidate) =>
+        candidate.offerId === instruction.offerId &&
+        candidate.version === instruction.offerVersion,
+    );
+    detail = offer
+      ? `Accept ${offer.kind} offer “${offer.title}” (${offer.offerId} v${offer.version})`
+      : `Accept contract offer ${instruction.offerId ?? ''} v${instruction.offerVersion ?? ''}`;
+  } else if (instruction.type === 'nominateCargoToContract') {
+    const contract = (commercial.contracts ?? []).find(
+      (candidate) => candidate.id === instruction.contractId,
+    );
+    detail = `Nominate ${vesselNameForCargo(snapshot, instruction.cargoId)} as ${instruction.role ?? 'contract cargo'} for ${contract?.title ?? instruction.contractId}`;
+  } else if (instruction.type === 'releaseNomination') {
+    detail = `Release nomination ${instruction.nominationId ?? ''}`;
   }
+  const typeLabel = {
+    submitCargoSale: 'Cargo sale',
+    submitDiversion: 'Diversion',
+    acceptContractOffer: 'Contract offer',
+    nominateCargoToContract: 'Cargo nomination',
+    releaseNomination: 'Nomination release',
+  }[instruction.type] ?? instruction.type;
   return {
     id: instruction.id,
     type: instruction.type,
-    typeLabel: instruction.type === 'submitCargoSale' ? 'Cargo sale' : 'Diversion',
+    typeLabel,
     status: instruction.status,
     statusLabel: INSTRUCTION_STATUS_LABELS[instruction.status] ?? instruction.status,
     cargoId: instruction.cargoId,
@@ -520,10 +590,29 @@ function localInstructionView(snapshot, local) {
           candidate.bidId === local.bidId && candidate.version === local.bidVersion,
       )
     : null;
+  const localTypeLabel = {
+    submitCargoSale: 'Cargo sale',
+    submitDiversion: 'Diversion',
+    acceptContractOffer: 'Contract offer',
+    nominateCargoToContract: 'Cargo nomination',
+    releaseNomination: 'Nomination release',
+  }[local.type] ?? local.type;
+  let localDetail = `Instruction ${local.type}`;
+  if (local.type === 'submitCargoSale') {
+    localDetail = `Sale instruction for ${vesselNameForCargo(snapshot, local.cargoId)}${bid ? ` to ${bid.buyerName}` : ''}`;
+  } else if (local.type === 'submitDiversion') {
+    localDetail = `Diversion instruction for ${vesselNameForCargo(snapshot, local.cargoId)} to ${local.destinationPortId ? portName(snapshot, local.destinationPortId) : 'destination'}`;
+  } else if (local.type === 'acceptContractOffer') {
+    localDetail = `Accept contract offer ${local.offerId ?? ''} v${local.offerVersion ?? ''}`;
+  } else if (local.type === 'nominateCargoToContract') {
+    localDetail = `Nominate ${vesselNameForCargo(snapshot, local.cargoId)} to ${local.contractId ?? 'contract'} as ${local.role ?? 'cargo'}`;
+  } else if (local.type === 'releaseNomination') {
+    localDetail = `Release nomination ${local.nominationId ?? ''}`;
+  }
   return {
     id: local.id,
     type: local.type,
-    typeLabel: local.type === 'submitCargoSale' ? 'Cargo sale' : 'Diversion',
+    typeLabel: localTypeLabel,
     status,
     statusLabel,
     cargoId: local.cargoId ?? null,
@@ -547,10 +636,7 @@ function localInstructionView(snapshot, local) {
     blockCode,
     reason,
     failures: local.ack?.failures ?? null,
-    detail:
-      local.type === 'submitCargoSale'
-        ? `Sale instruction for ${vesselNameForCargo(snapshot, local.cargoId)}${bid ? ` to ${bid.buyerName}` : ''}`
-        : `Diversion instruction for ${vesselNameForCargo(snapshot, local.cargoId)} to ${local.destinationPortId ? portName(snapshot, local.destinationPortId) : 'destination'}`,
+    detail: localDetail,
     localPending: true,
     acknowledgementMissing: Boolean(local.ackError),
     ackError: local.ackError ?? null,
@@ -630,6 +716,21 @@ export function workQueueView(snapshot, connection, localInstructions = []) {
       diversionId: right.id,
     });
   }
+  for (const offer of commercial.offers ?? []) {
+    if (offer.status !== 'open') continue;
+    items.push({
+      id: `offer-expiry-${offer.offerId}-v${offer.version}`,
+      kind: 'offer-expiry',
+      deadlineMs: offer.expiresAtMs,
+      cargoId: null,
+      title: `Contract offer expires · ${offer.title}`,
+      detail: `${offer.kind} · ${offer.side} · ${offer.counterpartyName}`,
+      statusLabel: 'Open offer',
+      offerId: offer.offerId,
+      offerVersion: offer.version,
+      actionable: isLive(connection),
+    });
+  }
   for (const agreement of commercial.agreements ?? []) {
     if (agreement.status !== 'agreed') continue;
     items.push({
@@ -648,6 +749,7 @@ export function workQueueView(snapshot, connection, localInstructions = []) {
     instruction: 0,
     'bid-expiry': 1,
     'diversion-deadline': 2,
+    'offer-expiry': 2,
     'agreement-confirmation': 3,
   };
   items.sort(
@@ -724,17 +826,41 @@ export function tradeBookView(snapshot, connection) {
     priceUsdPerGj: live ? agreement.priceUsdPerGj : null,
   }));
 
-  const contracts = (commercial.contracts ?? []).map((contract) => ({
-    ...contract,
-    conditions: [...contract.conditions],
-    obligations: { ...contract.obligations },
-    vesselName: vesselNameForCargo(snapshot, contract.cargoId),
-    destinationPortName: portName(snapshot, contract.destinationPortId),
-    stateLabel: 'Confirmed contract',
-    amountVisible: live,
-    totalContractValueUsd: live ? contract.totalContractValueUsd : null,
-    priceUsdPerGj: live ? contract.priceUsdPerGj : null,
-  }));
+  const contracts = (commercial.contracts ?? []).map((contract) => {
+    const kind = contract.kind ?? 'spot';
+    const cargo = contract.cargoId ? snapshot.cargos?.[contract.cargoId] ?? null : null;
+    return {
+      ...contract,
+      kind,
+      kindLabel:
+        kind === 'volume'
+          ? 'Volume contract'
+          : kind === 'voyage'
+            ? 'Route-locked voyage'
+            : 'Spot cargo',
+      conditions: [...(contract.conditions ?? [])],
+      obligations: { ...(contract.obligations ?? {}) },
+      buyerName: contract.buyerName ?? contract.counterpartyName ?? contract.counterpartyId ?? '—',
+      vesselName:
+        contract.vesselName ??
+        (contract.cargoId
+          ? cargo
+            ? vesselNameForCargo(snapshot, contract.cargoId)
+            : contract.vesselId ?? '—'
+          : contract.vesselId ?? '—'),
+      destinationPortId:
+        contract.destinationPortId ?? contract.dischargePortId ?? null,
+      destinationPortName:
+        contract.destinationPortId || contract.dischargePortId
+          ? portName(snapshot, contract.destinationPortId ?? contract.dischargePortId)
+          : '—',
+      stateLabel: kind === 'spot' ? 'Confirmed contract' : 'Signed contract',
+      amountVisible: live,
+      totalContractValueUsd: live ? contract.totalContractValueUsd ?? null : null,
+      priceUsdPerGj: live ? contract.priceUsdPerGj ?? null : null,
+      chargeUsd: live ? contract.chargeUsd ?? null : null,
+    };
+  });
 
   const obligations = [];
   for (const agreement of agreements) {
@@ -825,7 +951,49 @@ export function historyView(snapshot, connection, { cargoId = null } = {}) {
           detail =
             entry.instructionType === 'submitCargoSale'
               ? `Sale bid ${entry.bidId} v${entry.bidVersion}`
-              : `Diversion to ${portName(snapshot, entry.destinationPortId)}`;
+              : entry.instructionType === 'submitDiversion'
+                ? `Diversion to ${portName(snapshot, entry.destinationPortId)}`
+                : `${entry.instructionType ?? 'Commercial'} instruction`;
+          break;
+        case 'offer-accepted':
+          summary = `Offer ${entry.offerId} v${entry.offerVersion} accepted`;
+          detail = `Created ${entry.kind} contract ${entry.contractId}`;
+          break;
+        case 'contract-signed':
+          summary = `${entry.kind} contract ${entry.contractId} signed`;
+          detail = `Side ${entry.side} · instruction ${entry.instructionId}`;
+          break;
+        case 'cargo-nominated':
+          summary = `Cargo ${entry.cargoId} nominated as ${entry.role}`;
+          detail = `Contract ${entry.contractId} · ${entry.originPortId} → ${entry.destinationPortId}`;
+          break;
+        case 'nomination-released':
+          summary = `Nomination ${entry.nominationId} released`;
+          detail = entry.reason ?? `Contract ${entry.contractId} capacity returned`;
+          break;
+        case 'nomination-impaired':
+          summary = `Nomination ${entry.nominationId} impaired`;
+          detail = `${entry.reason ?? 'Physical facts changed'} · capacity remains held`;
+          break;
+        case 'nomination-restored':
+          summary = `Nomination ${entry.nominationId} restored`;
+          detail = `Contract ${entry.contractId}`;
+          break;
+        case 'nomination-fulfilled':
+          summary = `Nomination ${entry.nominationId} fulfilled on delivery`;
+          detail = `Contract ${entry.contractId} · ${entry.role}`;
+          break;
+        case 'cargo-delivered':
+          summary = `Cargo delivered at ${portName(snapshot, entry.destinationPortId)}`;
+          detail = `Physical delivery evidence · ${entry.energyGJ != null ? `${entry.energyGJ} GJ` : ''}`;
+          break;
+        case 'ledger-recognised':
+          summary = `Contract ledger recognised ${entry.category}`;
+          detail = `Simulated contribution ${entry.signedUsd} USD`;
+          break;
+        case 'scenario-event':
+          summary = entry.label ?? `Scenario event ${entry.eventId}`;
+          detail = 'External scenario condition changed; no physical route is changed';
           break;
         case 'instruction-processing':
           summary = `Instruction ${entry.instructionId} processing`;
@@ -902,6 +1070,7 @@ export function commercialInvariants(snapshot) {
   }
   const contractAgreements = new Map();
   for (const contract of commercial.contracts ?? []) {
+    if (contract.agreementId == null) continue;
     if (contractAgreements.has(contract.agreementId)) {
       errors.push(`agreement ${contract.agreementId} has more than one contract`);
     }
@@ -939,6 +1108,22 @@ export function commercialInvariants(snapshot) {
     expectedByBuyer[reservation.buyerId] =
       (expectedByBuyer[reservation.buyerId] ?? 0) + reservation.saleValueUsd;
   }
+  for (const contract of commercial.contracts ?? []) {
+    if (
+      contract.source !== 'offer' ||
+      contract.kind !== 'volume' ||
+      contract.side !== 'demand'
+    ) {
+      continue;
+    }
+    const value =
+      contract.quantityGJ *
+      (1 + (contract.tolerancePct ?? 0) / 100) *
+      contract.priceUsdPerGj;
+    expectedAgreed += value;
+    expectedByBuyer[contract.counterpartyId] =
+      (expectedByBuyer[contract.counterpartyId] ?? 0) + value;
+  }
   let expectedDiversion = 0;
   for (const request of commercial.diversionRequests ?? []) {
     if (
@@ -968,6 +1153,41 @@ export function commercialInvariants(snapshot) {
     const expected = expectedByBuyer[buyerId] ?? 0;
     if (actual !== expected) {
       errors.push(`buyer concentration for ${buyerId} is ${actual}, expected ${expected}`);
+    }
+  }
+  if (commercial.schemaVersion >= 2) {
+    const liveRoleKeys = new Set();
+    for (const nomination of commercial.nominations ?? []) {
+      if (!isLiveNomination(nomination)) continue;
+      const key = `${nomination.cargoId}:${nomination.role}`;
+      if (liveRoleKeys.has(key)) {
+        errors.push(`cargo ${nomination.cargoId} has two live ${nomination.role} nominations`);
+      }
+      liveRoleKeys.add(key);
+    }
+    const ledgerIds = new Set();
+    let ledgerTotal = 0;
+    for (const entry of commercial.ledger ?? []) {
+      if (ledgerIds.has(entry.id)) {
+        errors.push(`ledger entry ${entry.id} is recorded more than once`);
+      }
+      ledgerIds.add(entry.id);
+      ledgerTotal += entry.signedUsd ?? 0;
+    }
+    const stated = commercial.portfolio?.result?.ledger?.contributionUsd ?? 0;
+    if (stated !== Math.round(ledgerTotal)) {
+      errors.push(`ledger contribution ${stated} does not equal entries ${Math.round(ledgerTotal)}`);
+    }
+    const result = commercial.portfolio?.result;
+    if (result && Array.isArray(result.positions) && Array.isArray(result.flexibility)) {
+      if (
+        result.flexibility.some(
+          (item) =>
+            !(commercial.contracts ?? []).some((contract) => contract.id === item.contractId),
+        )
+      ) {
+        errors.push('a flexibility use names a contract that does not exist');
+      }
     }
   }
   return errors;

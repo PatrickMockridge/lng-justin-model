@@ -33,13 +33,15 @@ export function createBuyerRequirement({
   firstSeenMs,
   commercial,
   seed = 0,
+  priceFactor = 1,
+  seedKey = null,
 }) {
   const buyers = commercial?.buyers ?? [];
   if (!buyers.length) throw new Error('the commercial template needs at least one buyer');
-  const hash = hashString(`${seed}:${cargo.id}`);
+  const hash = hashString(`${seed}:${seedKey ?? cargo.id}`);
   const buyer = buyers[hash % buyers.length];
   const priceJitter = (((hash >>> 5) % 51) - 25) / 100;
-  const priceUsdPerGj = roundPrice(buyer.basePriceUsdPerGj + priceJitter);
+  const priceUsdPerGj = roundPrice(buyer.basePriceUsdPerGj * priceFactor + priceJitter);
   const validity = commercial.bidValidity ?? {};
   const steps = Math.max(1, validity.validitySteps ?? 1);
   const validityMs =

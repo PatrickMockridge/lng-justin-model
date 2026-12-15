@@ -1717,7 +1717,7 @@ a {
 }
 
 .panel-tabs {
-  grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-template-columns: repeat(4, minmax(0, 1fr));
 }
 
 .work-queue-panel {
@@ -2527,4 +2527,135 @@ a {
   .valuation-provenance {
     grid-template-columns: 1fr;
   }
+}
+
+/* Trading-house position, contract kinds and scenario comparison */
+.kind-tag {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 8px;
+  border-radius: 999px;
+  border: 1px solid var(--line);
+  font-size: 10.5px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  margin-right: 7px;
+}
+.kind-tag[data-kind='volume'] { color: var(--accent); border-color: color-mix(in srgb, var(--accent) 50%, var(--line)); }
+.kind-tag[data-kind='voyage'] { color: var(--amber); border-color: color-mix(in srgb, var(--amber) 50%, var(--line)); }
+.kind-tag[data-kind='spot'] { color: var(--violet); border-color: color-mix(in srgb, var(--violet) 50%, var(--line)); }
+.house-tag { color: var(--positive); }
+
+.position-workspace { display: grid; gap: 18px; }
+.position-strip {
+  display: grid;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  gap: 1px;
+  background: var(--line);
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  overflow: hidden;
+}
+.position-strip > div {
+  background: var(--panel);
+  padding: 12px 13px;
+  display: grid;
+  gap: 5px;
+}
+.position-strip span { color: var(--muted); font-size: 10.5px; text-transform: uppercase; letter-spacing: 0.05em; }
+.position-strip strong { font-size: 15px; }
+.position-strip small { color: var(--muted); font-weight: 500; }
+
+.campaign-panel, .offer-inbox, .comparison-panel {
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  padding: 16px;
+  background: var(--panel);
+}
+.campaign-head { display: flex; justify-content: space-between; gap: 18px; }
+.campaign-clock { display: grid; gap: 4px; text-align: right; color: var(--muted); font-size: 11px; min-width: 220px; }
+.campaign-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin-top: 12px; }
+.fork-choice { display: inline-flex; gap: 7px; align-items: center; color: var(--muted); font-size: 11px; }
+.fork-choice select { background: var(--panel-raised); color: var(--ink); border: 1px solid var(--line); border-radius: 6px; padding: 6px 8px; }
+.run-switcher { display: flex; flex-wrap: wrap; gap: 7px; margin-top: 12px; }
+.run-button {
+  border: 1px solid var(--line);
+  background: var(--panel-raised);
+  color: var(--ink-soft);
+  border-radius: 999px;
+  padding: 6px 11px;
+  cursor: pointer;
+  font: inherit;
+  font-size: 11px;
+}
+.run-button[data-active='true'] { border-color: var(--accent); color: var(--accent); }
+.run-button span { color: var(--muted); margin-left: 5px; }
+.scenario-events { margin: 12px 0 0; padding-left: 17px; color: var(--ink-soft); font-size: 11.5px; display: grid; gap: 4px; }
+
+.offer-grid, .book-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 12px; margin-top: 12px; }
+.offer-card, .book-card {
+  border: 1px solid var(--line);
+  border-radius: 11px;
+  padding: 14px;
+  background: var(--panel-raised);
+  display: grid;
+  gap: 10px;
+}
+.offer-head, .book-card-head { display: flex; justify-content: space-between; gap: 12px; align-items: flex-start; }
+.offer-head strong, .book-card-head h4 { display: block; margin: 5px 0 2px; font-size: 13.5px; }
+.offer-sub, .book-sub { color: var(--muted); font-size: 11px; }
+.offer-status, .book-state { font-size: 10.5px; text-transform: uppercase; letter-spacing: 0.05em; color: var(--muted); white-space: nowrap; }
+.book-state[data-state='attention'] { color: var(--amber); }
+.offer-terms, .clause-list { margin: 0; display: grid; gap: 6px; }
+.offer-terms > div, .clause-row { display: grid; grid-template-columns: 105px 1fr; gap: 8px; font-size: 11.5px; }
+.offer-terms dt, .clause-row dt { color: var(--muted); }
+.offer-terms dd, .clause-row dd { margin: 0; }
+.volume-card { border-left: 3px solid var(--accent); }
+.voyage-card { border-left: 3px solid var(--amber); }
+.spot-card { border-left: 3px solid var(--violet); }
+.volume-quantity { display: grid; gap: 3px; padding: 9px 10px; border: 1px solid var(--line-soft); border-radius: 8px; background: var(--panel); }
+.volume-quantity strong { font-size: 18px; }
+.volume-quantity span { color: var(--muted); font-size: 11px; }
+.clause-row dd { display: flex; flex-wrap: wrap; gap: 6px; align-items: baseline; }
+.clause-chooser { color: var(--accent); font-size: 10.5px; }
+.voyage-route { display: flex; align-items: center; gap: 10px; font-size: 17px; padding: 10px; background: var(--panel); border: 1px solid var(--line-soft); border-radius: 8px; }
+.origin-lock { margin: 0; color: var(--ink-soft); font-size: 11.5px; line-height: 1.45; border-left: 2px solid var(--amber); padding-left: 9px; }
+.spot-fixed { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.spot-fixed > div { display: grid; gap: 3px; padding: 8px; background: var(--panel); border: 1px solid var(--line-soft); border-radius: 7px; }
+.spot-fixed span { color: var(--muted); font-size: 10px; text-transform: uppercase; }
+.spot-destination { margin: 0; font-size: 11.5px; color: var(--ink-soft); line-height: 1.45; }
+
+.book-lane { display: grid; gap: 4px; }
+.lane-head { display: flex; align-items: flex-end; justify-content: space-between; gap: 18px; border-bottom: 1px solid var(--line); padding-bottom: 9px; }
+.lane-head h2 { margin: 2px 0 0; font-size: 18px; }
+.lane-statement { max-width: 540px; margin: 0; color: var(--muted); font-size: 11.5px; line-height: 1.45; text-align: right; }
+
+.contract-coverage .coverage-roles { display: grid; gap: 8px; }
+.coverage-role { border: 1px solid var(--line-soft); border-radius: 9px; padding: 10px; background: var(--panel); display: grid; gap: 7px; }
+.coverage-role-head { display: flex; align-items: baseline; gap: 8px; }
+.coverage-role-head span { color: var(--muted); font-size: 11px; }
+.coverage-current, .coverage-candidate { display: flex; justify-content: space-between; align-items: center; gap: 10px; border-top: 1px solid var(--line-soft); padding-top: 7px; }
+.coverage-meta { display: block; color: var(--muted); font-size: 11px; margin-top: 2px; }
+.coverage-history { margin: 0; color: var(--muted); font-size: 11px; }
+
+.comparison-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(270px, 1fr)); gap: 12px; margin-top: 12px; }
+.comparison-card { border: 1px solid var(--line); border-radius: 10px; padding: 13px; background: var(--panel-raised); display: grid; gap: 10px; }
+.comparison-card header { display: grid; gap: 3px; }
+.comparison-card header span { color: var(--muted); font-size: 11px; }
+.result-measures { margin: 0; display: grid; gap: 5px; }
+.result-measures > div { display: flex; justify-content: space-between; gap: 10px; font-size: 11.5px; border-top: 1px solid var(--line-soft); padding-top: 5px; }
+.result-measures dt { color: var(--muted); }
+.result-measures dd { margin: 0; text-align: right; }
+
+@media (max-width: 1100px) {
+  .position-strip { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .campaign-head, .lane-head { flex-direction: column; align-items: flex-start; }
+  .lane-statement { text-align: left; }
+  .campaign-clock { text-align: left; }
+}
+@media (max-width: 700px) {
+  .panel-tabs { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .position-strip { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .coverage-current, .coverage-candidate { flex-direction: column; align-items: flex-start; }
 }

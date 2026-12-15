@@ -10,8 +10,11 @@ export function createSimulatedFeed() {
   let status = CONNECTION.stale;
   let staleTimer = null;
   let nextRequestId = 1;
+  let runs = [];
+  let activeRunId = null;
   const pendingCommands = new Map();
   const pendingClock = new Map();
+  const pendingRequests = new Map();
 
   function emit() {
     if (!listener || !lastSnapshot) return;
@@ -22,6 +25,8 @@ export function createSimulatedFeed() {
         updatedAtMs: lastMessageAtMs,
         lastSequence: lastSnapshot.sequence,
       },
+      activeRunId,
+      runs,
     });
   }
 
@@ -55,6 +60,10 @@ export function createSimulatedFeed() {
       for (const waiter of waiters) waiter.reject(new Error(message));
     }
     pendingClock.clear();
+    for (const waiter of pendingRequests.values()) {
+      waiter.reject(new Error(message));
+    }
+    pendingRequests.clear();
   }
 
   return {
@@ -66,9 +75,24 @@ export function createSimulatedFeed() {
         if (data?.type === 'snapshot') {
           if (!isSnapshot(data.snapshot)) return;
           lastSnapshot = data.snapshot;
+          if (data.runId) activeRunId = data.runId;
+          if (Array.isArray(data.runs)) runs = data.runs;
           lastMessageAtMs = Date.now();
           status = CONNECTION.live;
           emit();
+          return;
+        }
+        if (data?.type === 'runs') {
+          if (Array.isArray(data.runs)) runs = data.runs;
+          if (data.activeRunId) activeRunId = data.activeRunId;
+          return;
+        }
+        if (data?.type === 'request-result') {
+          const waiter = pendingRequests.get(data.requestId);
+          if (waiter) {
+            pendingRequests.delete(data.requestId);
+            waiter.resolve(data);
+          }
           return;
         }
         if (data?.type === 'ack') {
@@ -120,7 +144,7 @@ export function createSimulatedFeed() {
         const waiters = pendingCommands.get(command.id) ?? [];
         waiters.push({ resolve, reject });
         pendingCommands.set(command.id, waiters);
-        worker.postMessage({ type: 'command', command });
+        worker.postMessage({ type: 'command', command, runId: activeRunId });
       });
     },
     setClock(update) {
@@ -134,7 +158,17 @@ export function createSimulatedFeed() {
           requestId,
           paused: update?.paused,
           speed: update?.speed,
+          runId: activeRunId,
         });
+      });
+    },
+    request(message) {
+      if (!worker) return Promise.reject(new Error('simulated feed is not running'));
+      const requestId = nextRequestId;
+      nextRequestId += 1;
+      return new Promise((resolve, reject) => {
+        pendingRequests.set(requestId, { resolve, reject });
+        worker.postMessage({ ...message, requestId, runId: activeRunId });
       });
     },
   };

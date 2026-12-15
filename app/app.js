@@ -29,6 +29,9 @@ import { renderCargoInspector } from './components/cargo-inspector.js';
 import { renderWorkQueue } from './components/work-queue.js';
 import { renderTradeBook, renderTradeLoading } from './components/trade-book.js';
 import { renderReviewSheet } from './components/review-sheet.js';
+import { renderPositionTab } from './components/position-lanes.js';
+import { morphHtml } from './components/morph.js';
+import { contractCoverageView, offerReviewView } from './model/portfolio-view.js';
 import { formatAge, formatUtc } from './components/format.js';
 import { renderShipLoading, renderShipPanel } from './pages/ship-page.js';
 
@@ -66,6 +69,10 @@ const state = {
   valuations: new Map(),
   clockPaused: false,
   clockSpeed: 1,
+  runs: [],
+  activeRunId: null,
+  comparison: null,
+  comparisonError: null,
 };
 
 const elements = {
@@ -83,6 +90,8 @@ const elements = {
   workspaceLede: document.getElementById('workspace-lede'),
   tabs: [...document.querySelectorAll('.panel-tabs [role="tab"]')],
   marketPanel: document.getElementById('market-panel'),
+  positionPanel: document.getElementById('position-panel'),
+  positionWorkspace: document.getElementById('position-workspace'),
   tradePanel: document.getElementById('trade-panel'),
   fleetTabPanel: document.getElementById('fleet-tab-panel'),
   marketSearch: document.getElementById('market-search'),
@@ -374,6 +383,7 @@ function renderTabs() {
     tab.tabIndex = selected ? 0 : -1;
   }
   elements.marketPanel.hidden = state.tab !== 'market';
+  elements.positionPanel.hidden = state.tab !== 'position';
   elements.tradePanel.hidden = state.tab !== 'trade';
   elements.fleetTabPanel.hidden = state.tab !== 'fleet';
   if (state.tab === 'market') {
@@ -381,6 +391,11 @@ function renderTabs() {
     elements.workspaceHeading.textContent = 'LNG cargo market';
     elements.workspaceLede.textContent =
       'Firm bids and clearly labelled reference observations across available cargos. Select a cargo to see its route, terms and advisory estimates.';
+  } else if (state.tab === 'position') {
+    elements.workspaceEyebrow.textContent = 'Trading-house book and scenario';
+    elements.workspaceHeading.textContent = 'Position';
+    elements.workspaceLede.textContent =
+      'Volume contracts fix energy, route-locked voyages fix A → B, and spot cargoes fix the cargo. Originate a book, nominate cargoes within its clauses, and compare futures.';
   } else if (state.tab === 'trade') {
     elements.workspaceEyebrow.textContent = 'Simulated commitments';
     elements.workspaceHeading.textContent = 'Trade book';
@@ -507,6 +522,26 @@ function render() {
     return;
   }
 
+  if (state.tab === 'position') {
+    document.title = 'Position · LNG trading desk';
+    morphHtml(
+      elements.positionWorkspace,
+      renderPositionTab(
+        state.snapshot,
+        state.connection,
+        {
+          runs: state.runs,
+          activeRunId: state.activeRunId,
+          comparison: state.comparison,
+          comparisonError: state.comparisonError,
+        },
+      ),
+    );
+    syncAssumptionInputs();
+    map?.update(state.snapshot, fleet.ships, null, { live });
+    return;
+  }
+
   if (state.tab === 'trade') {
     document.title = 'Trade book · LNG cargo desk';
     renderTradeBook(elements.tradeBook, state.snapshot, state.connection);
@@ -524,6 +559,8 @@ function render() {
 }
 
 function acceptFeedUpdate(message) {
+  if (Array.isArray(message?.runs)) state.runs = message.runs;
+  if (message?.activeRunId) state.activeRunId = message.activeRunId;
   const current = { snapshot: state.snapshot, connection: state.connection };
   const next = acceptSnapshotFeed(current, message);
   if (next === current) return;
@@ -639,6 +676,71 @@ function submitReview() {
     });
     return;
   }
+  if (review.kind === 'offer') {
+    const offer = offerReviewView(
+      snapshot,
+      state.connection,
+      review.offerId,
+      review.offerVersion,
+    );
+    if (!offer || !offer.actionable) {
+      render();
+      return;
+    }
+    state.review = null;
+    render();
+    sendLocalInstruction({
+      id: review.instructionId,
+      type: 'acceptContractOffer',
+      offerId: offer.offerId,
+      offerVersion: offer.version,
+    });
+    return;
+  }
+  if (review.kind === 'nomination') {
+    const coverage = contractCoverageView(snapshot, state.connection, review.cargoId);
+    const role = coverage.roles.find((candidate) => candidate.role === review.role);
+    const candidate = role?.candidates.find(
+      (item) => item.contractId === review.contractId,
+    );
+    if (!candidate || !candidate.actionable) {
+      render();
+      return;
+    }
+    const cargo = snapshot.cargos?.[review.cargoId];
+    state.review = null;
+    render();
+    sendLocalInstruction({
+      id: review.instructionId,
+      type: 'nominateCargoToContract',
+      contractId: candidate.contractId,
+      cargoId: review.cargoId,
+      cargoRevision: cargo?.revision ?? null,
+      role: review.role,
+    });
+    return;
+  }
+  if (review.kind === 'release') {
+    const nomination = (snapshot.commercial?.nominations ?? []).find(
+      (candidate) => candidate.id === review.nominationId,
+    );
+    if (
+      state.connection?.status !== CONNECTION.live ||
+      !nomination ||
+      (nomination.state !== 'active' && nomination.state !== 'impaired')
+    ) {
+      render();
+      return;
+    }
+    state.review = null;
+    render();
+    sendLocalInstruction({
+      id: review.instructionId,
+      type: 'releaseNomination',
+      nominationId: nomination.id,
+    });
+    return;
+  }
   const views = diversionViewsForCargo(snapshot, state.connection, review.cargoId);
   const view = views.find((candidate) => candidate.diversionId === review.diversionId);
   const destination = view?.destinations.find(
@@ -674,6 +776,61 @@ function selectCargo(cargoId) {
   state.tab = 'market';
   if (state.view === 'ship') location.hash = '#/';
   render();
+}
+
+function requestFeed(message) {
+  if (!feed || typeof feed.request !== 'function') {
+    return Promise.resolve({ ok: false, error: 'The feed does not support campaign requests.' });
+  }
+  return feed.request(message);
+}
+
+function advanceCheckpoint() {
+  state.comparison = null;
+  state.comparisonError = null;
+  requestFeed({ type: 'advanceToCheckpoint' }).then((result) => {
+    if (!result?.ok) state.comparisonError = result?.error ?? 'Could not advance the checkpoint.';
+    render();
+  });
+}
+
+function forkCheckpoint(button) {
+  const trackId = document.querySelector('[data-role="fork-track"]')?.value ?? null;
+  const forkAtMs = Number(button.dataset.forkAt);
+  state.comparison = null;
+  state.comparisonError = null;
+  requestFeed({
+    type: 'fork',
+    parentRunId: state.activeRunId,
+    forkAtMs,
+    trackId,
+    label: `Branch · ${new Date(forkAtMs).toISOString().slice(0, 16).replace('T', ' ')}`,
+  }).then((result) => {
+    if (!result?.ok) state.comparisonError = result?.error ?? 'Could not create the branch.';
+    render();
+  });
+}
+
+function switchRun(runId) {
+  state.comparison = null;
+  state.comparisonError = null;
+  requestFeed({ type: 'switchRun', runId }).then((result) => {
+    if (!result?.ok) state.comparisonError = result?.error ?? 'Could not switch run.';
+    render();
+  });
+}
+
+function compareRuns() {
+  state.comparisonError = null;
+  requestFeed({ type: 'compareRuns' }).then((result) => {
+    if (!result?.ok) {
+      state.comparisonError = result?.error ?? 'Could not compare runs.';
+      state.comparison = null;
+    } else {
+      state.comparison = result.comparison;
+    }
+    render();
+  });
 }
 
 function resetAssumptions() {
@@ -769,6 +926,44 @@ function bindControls() {
           diversionId: actionElement.dataset.diversionId,
           destinationPortId: actionElement.dataset.destinationPort,
         });
+        return;
+      }
+      if (action === 'review-offer') {
+        openReview('offer', {
+          offerId: actionElement.dataset.offerId,
+          offerVersion: Number(actionElement.dataset.offerVersion),
+        });
+        return;
+      }
+      if (action === 'review-nomination') {
+        openReview('nomination', {
+          contractId: actionElement.dataset.contractId,
+          cargoId: actionElement.dataset.cargoId,
+          role: actionElement.dataset.role,
+        });
+        return;
+      }
+      if (action === 'review-release') {
+        openReview('release', {
+          nominationId: actionElement.dataset.nominationId,
+          cargoId: actionElement.dataset.cargoId,
+        });
+        return;
+      }
+      if (action === 'advance-checkpoint') {
+        advanceCheckpoint();
+        return;
+      }
+      if (action === 'fork-checkpoint') {
+        forkCheckpoint(actionElement);
+        return;
+      }
+      if (action === 'switch-run') {
+        switchRun(actionElement.dataset.runId);
+        return;
+      }
+      if (action === 'compare-runs') {
+        compareRuns();
         return;
       }
       if (action === 'submit-review') {

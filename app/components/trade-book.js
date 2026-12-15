@@ -7,6 +7,7 @@ import {
   formatUtcTime,
 } from './format.js';
 import { historyView, limitsView, tradeBookView } from '../model/commercial-view.js';
+import { policyView } from '../model/portfolio-view.js';
 import { morphHtml } from './morph.js';
 
 function limitValue(row, value, live) {
@@ -116,33 +117,57 @@ function renderContracts(snapshot, connection, view) {
     <section class="trade-section" data-key="trade-contracts" data-testid="trade-contracts">
       <div class="section-heading">
         <h2>Contracts and obligations</h2>
-        <span class="section-tag">Documentary confirmation</span>
+        <span class="section-tag">Signed and confirmed contracts</span>
       </div>
       ${
         view.contracts.length
           ? view.contracts
               .map(
-                (contract) => `
-                  <article class="trade-card" data-key="contract-${escapeHtml(contract.id)}" data-testid="trade-contract" data-contract-id="${escapeHtml(contract.id)}">
+                (contract) => {
+                  const origin = policyView(snapshot, contract.originPolicy);
+                  const destination = policyView(snapshot, contract.destinationPolicy);
+                  const kind = contract.kind ?? 'spot';
+                  return `
+                  <article class="trade-card" data-key="contract-${escapeHtml(contract.id)}" data-testid="trade-contract" data-contract-id="${escapeHtml(contract.id)}" data-contract-kind="${escapeHtml(kind)}">
                     <header class="trade-card-head">
-                      <strong>${escapeHtml(contract.buyerName)}</strong>
+                      <strong>${escapeHtml(contract.kindLabel)} · ${escapeHtml(contract.buyerName)}</strong>
                       <span class="trade-status" data-status="confirmed">${escapeHtml(contract.stateLabel)}</span>
                     </header>
-                    <p class="trade-card-sub">${escapeHtml(contract.vesselName)} → ${escapeHtml(contract.destinationPortName)} · ${escapeHtml(contract.id)}</p>
+                    <p class="trade-card-sub">${
+                      kind === 'volume'
+                        ? `${escapeHtml(formatEnergy(contract.quantityGJ))} ± ${contract.tolerancePct}% · ${escapeHtml(String(contract.window?.fromMs ? formatUtcTime(contract.window.fromMs) : '—'))} → ${escapeHtml(String(contract.window?.toMs ? formatUtcTime(contract.window.toMs) : '—'))}`
+                        : kind === 'voyage'
+                          ? `${escapeHtml(contract.vesselName)} · ${escapeHtml(contract.loadPortId)} → ${escapeHtml(contract.dischargePortId)}`
+                          : `${escapeHtml(contract.vesselName)} → ${escapeHtml(contract.destinationPortName)}`
+                    } · ${escapeHtml(contract.id)}</p>
                     <dl class="trade-terms">
-                      <div><dt>Total contract value</dt><dd>${contract.amountVisible ? escapeHtml(formatMoneyCompact(contract.totalContractValueUsd)) : '<span class="withheld">Amount withheld — feed not live</span>'}</dd></div>
-                      <div><dt>Price</dt><dd>${contract.amountVisible ? `${escapeHtml(formatPrice(contract.priceUsdPerGj))} / GJ` : '<span class="withheld">Amount withheld</span>'}</dd></div>
-                      <div><dt>Confirmed</dt><dd>simulation ${escapeHtml(formatUtcTime(contract.confirmedAtMs))}</dd></div>
-                      <div><dt>Deliver whole cargo to</dt><dd>${escapeHtml(contract.obligations.deliverWholeCargoTo)}</dd></div>
-                      <div><dt>Delivery window</dt><dd>${escapeHtml(contract.obligations.deliveryWindow)}</dd></div>
-                      <div><dt>Title transfer</dt><dd>${escapeHtml(contract.obligations.titleTransfer)}</dd></div>
-                      <div><dt>Quantity basis</dt><dd>${escapeHtml(contract.obligations.quantityBasis)}</dd></div>
+                      ${
+                        kind === 'volume'
+                          ? `<div><dt>Quantity</dt><dd>${escapeHtml(formatEnergy(contract.quantityGJ))} ± ${contract.tolerancePct}%</dd></div>
+                             <div><dt>Price</dt><dd>${contract.amountVisible && contract.priceUsdPerGj != null ? `${escapeHtml(formatPrice(contract.priceUsdPerGj))} / GJ` : '<span class="withheld">Amount withheld</span>'}</dd></div>
+                             <div><dt>Origin clause</dt><dd>${escapeHtml(origin.text)}</dd></div>
+                             <div><dt>Destination clause</dt><dd>${escapeHtml(destination.text)}</dd></div>
+                             <div><dt>Signed</dt><dd>simulation ${escapeHtml(formatUtcTime(contract.signedAtMs))}</dd></div>`
+                          : kind === 'voyage'
+                            ? `<div><dt>Vessel</dt><dd>${escapeHtml(contract.vesselName)}</dd></div>
+                               <div><dt>Route</dt><dd>${escapeHtml(origin.text)} → ${escapeHtml(destination.text)}</dd></div>
+                               <div><dt>Fixture charge</dt><dd>${contract.amountVisible ? escapeHtml(formatMoneyCompact(contract.chargeUsd ?? 0)) : '<span class="withheld">Amount withheld</span>'}</dd></div>
+                               <div><dt>Signed</dt><dd>simulation ${escapeHtml(formatUtcTime(contract.signedAtMs))}</dd></div>`
+                            : `<div><dt>Total contract value</dt><dd>${contract.amountVisible ? escapeHtml(formatMoneyCompact(contract.totalContractValueUsd)) : '<span class="withheld">Amount withheld — feed not live</span>'}</dd></div>
+                               <div><dt>Price</dt><dd>${contract.amountVisible ? `${escapeHtml(formatPrice(contract.priceUsdPerGj))} / GJ` : '<span class="withheld">Amount withheld</span>'}</dd></div>
+                               <div><dt>Confirmed</dt><dd>simulation ${escapeHtml(formatUtcTime(contract.confirmedAtMs))}</dd></div>
+                               <div><dt>Deliver whole cargo to</dt><dd>${escapeHtml(contract.obligations.deliverWholeCargoTo)}</dd></div>
+                               <div><dt>Delivery window</dt><dd>${escapeHtml(contract.obligations.deliveryWindow)}</dd></div>
+                               <div><dt>Title transfer</dt><dd>${escapeHtml(contract.obligations.titleTransfer)}</dd></div>
+                               <div><dt>Quantity basis</dt><dd>${escapeHtml(contract.obligations.quantityBasis)}</dd></div>`
+                      }
                     </dl>
                     <ul class="bid-conditions">
                       ${contract.conditions.map((condition) => `<li>${escapeHtml(condition)}</li>`).join('')}
                     </ul>
                   </article>
-                `,
+                `;
+                },
               )
               .join('')
           : '<p class="inline-note" data-testid="no-contracts">No contracts have been confirmed.</p>'

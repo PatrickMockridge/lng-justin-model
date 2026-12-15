@@ -5,6 +5,7 @@ import {
   instructionViewsForCargo,
 } from '../model/commercial-view.js';
 import { renderFirmBids } from './firm-bids.js';
+import { renderContractCoverage } from './contract-coverage.js';
 import { renderDiversionRights } from './diversion-rights.js';
 import { renderValuationSection } from './valuation.js';
 
@@ -26,7 +27,7 @@ function renderCommitment(snapshot, cargoId) {
   return `
     <section class="commercial-section commitment-section" data-key="commitment-status" data-testid="commitment-status" data-commitment-state="${escapeHtml(commitment.state)}">
       <div class="section-heading">
-        <h3>Cargo commitment</h3>
+        <h3>Spot sale commitment</h3>
         <span class="cargo-tag" data-cargo="${escapeHtml(commitment.state)}">${escapeHtml(commitment.stateLabel)}</span>
       </div>
       <p class="body-copy">${escapeHtml(detail)}</p>
@@ -126,6 +127,7 @@ export function renderCargoDeskSections(
   return `
     <div class="commercial-desk" data-key="commercial-desk-${escapeHtml(cargoId)}" data-testid="commercial-desk">
       ${renderCommitment(snapshot, cargoId)}
+      ${renderContractCoverage(snapshot, connection, cargoId)}
       ${renderFirmBids(snapshot, connection, cargoId)}
       ${renderDiversionRights(snapshot, connection, cargoId)}
       ${renderValuationSection(snapshot, connection, cargoId, valuation, assumptions, assumptionInputs)}

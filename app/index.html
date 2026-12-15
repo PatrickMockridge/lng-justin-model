@@ -81,6 +81,14 @@
               <button
                 type="button"
                 role="tab"
+                id="tab-position"
+                aria-selected="false"
+                aria-controls="position-panel"
+                data-tab="position"
+              >Position</button>
+              <button
+                type="button"
+                role="tab"
                 id="tab-trade"
                 aria-selected="false"
                 aria-controls="trade-panel"
@@ -129,6 +137,10 @@
               <p class="fleet-empty" id="market-empty" hidden>
                 No available cargo matches those filters.
               </p>
+            </div>
+
+            <div id="position-panel" role="tabpanel" aria-labelledby="tab-position" hidden>
+              <div id="position-workspace"></div>
             </div>
 
             <div id="trade-panel" role="tabpanel" aria-labelledby="tab-trade" hidden>

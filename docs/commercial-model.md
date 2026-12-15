@@ -26,9 +26,11 @@ In scope:
 - advisory destination, diversion and marginal boil-off valuations from the Rust core in a
   separate worker, carrying model version, inputs, assumptions and calculation time.
 
-Out of scope in this release: buyer-side offers, partial cargoes, counteroffers,
-amendments, multiple live bids against one cargo, derivatives, cash balances, margin,
-settlement, invoicing, credit and P&L. Production feeds remain out of scope.
+A later slice, specified below, adds first-class volume contracts, route-locked voyages, a
+trading-house book of cargo nominations, deterministic scenario tracks and replayed branches.
+Still out of scope: negotiation, partial physical cargoes, counteroffers, amendments to signed
+contracts, rival trading houses, derivatives, cash balances, margin, settlement, invoicing,
+credit, tax, discounting and a full accounting ledger.
 
 ## Definitions
 
@@ -218,6 +220,77 @@ instantiates a fresh simulator and authority, advances to the recorded times, de
 ordered commands and compares snapshots. A duplicate or lost acknowledgement cannot create
 a second effect because reconciliation and retry use the same instruction id.
 
+## Contract kinds and the trading-house book
+
+A later commercial schema version 2 adds three instruments. A **volume contract** fixes energy over
+a period and may leave origin and/or destination flexible. A **route-locked voyage** fixes a
+vessel and `A → B`; its cargo must load at A and discharge at B. A **spot cargo** fixes a specific
+cargo, its origin and energy, with the destination chosen once through the existing firm-bid sale.
+Confirmation of a spot sale creates a spot contract and its delivery nomination in one authority
+step.
+
+Every contract and offer carries `originPolicy` and `destinationPolicy`. A policy is either a
+fixed singleton port with chooser `none`, or an explicit port set with chooser `house` or
+`counterparty`. There is no implicit any-port policy. An offer is a versioned, expiring
+counterparty proposal published by the feed; accepting it by stable instruction id creates a
+contract. Counterparties follow declared rules and do not negotiate or act strategically.
+
+A **nomination** is the only link between a cargo and a contract. Its role is `source` for a
+volume supply contract, `movement` for a route-locked voyage, or `delivery` for a demand contract.
+One cargo may hold one live nomination in each role at once, so the normal integrated position —
+bought on a term supply, carried on a fixture and sold on a term sale — is representable. Rules:
+
+1. At most one live (`active` or `impaired`) nomination per cargo per role.
+2. Covered energy and remaining quantity are derived from counted nominations
+   (`active`, `impaired`, `fulfilled`), never stored and decremented. A whole-cargo nomination
+   must fit the contract tolerance. Multiple cargoes may cover one volume contract; a physical
+   cargo is never split across two delivery contracts.
+3. Origin eligibility reads the cargo's immutable load port. A voyage nomination additionally
+   fixes the vessel, and a destination nomination requires the accepted physical plan already to
+   name the port. A nomination never changes a route.
+4. A live nomination's contract destination policy must admit any diversion destination. A
+   route-locked voyage admits none other than its discharge port. Releasing the nomination removes
+   the block and is recorded.
+5. A spot bid, reservation or confirmed spot contract holds delivery capacity. It blocks another
+   delivery nomination but not source or movement nominations.
+6. If a cargo revision or physical plan makes a live nomination impossible, it becomes `impaired`
+   and keeps its capacity until the player re-nominates or releases it. Fulfilment is established
+   only when the engine stops reporting a laden cargo that was tracked to delivery.
+
+New idempotent commands are `acceptContractOffer`, `nominateCargoToContract` and
+`releaseNomination`. Rejections carry stable codes including `origin-not-allowed`,
+`destination-not-allowed`, `destination-not-planned`, `voyage-vessel-mismatch`,
+`quantity-exceeded`, `role-occupied`, `delivery-reserved` and `diversion-contract-locked`.
+The authority rechecks every rule; page controls only explain the same rules.
+
+## Scenarios, branches and simulated results
+
+The commercial configuration carries deterministic scenario tracks. A track provides scheduled
+events, decision checkpoints and a horizon. Events have stable ids and apply once at their
+simulation time: price-index shifts change later buyer tenders, and terminal outages change
+operational acceptance. Weather is a named cause of those commercial conditions; no event changes
+a vessel or route. Checkpoints freeze the book for a decision: accept or decline offers, nominate
+or release cargoes, choose a physically true destination, request a permitted diversion, use the
+spot sale flow, and advance.
+
+A branch is a replay, not a second authority. Only recorded checkpoints may be forked. The worker
+replays commands strictly before the fork under the chosen future track, verifies that physical
+and commercial snapshots agree with the parent at the fork, and then accepts the branch. A cell
+in the comparison is the same scenario with a different choice; a different track is the same
+book against a different future.
+
+Results are derived by the authority from contracts, nominations, engine delivery evidence and
+instruction records: obligation cover, flexibility exercised and still open, blocks by cause, and
+a bounded simulated contract ledger in USD. The ledger credits delivered term sales and spot
+contracts and debits delivered term supply and performed voyage fixtures at feed-provided contract
+prices, plus effective diversion charges. Nothing is recognised before physical delivery. It has
+no cash balance, margin, tax or discounting and is not a forecast or the advisory valuation
+model. Unfulfilled or released obligations are reported as breaches, not monetised penalties.
+
+Commercial schema version 2 records offers, contracts with `kind`, nominations, deliveries,
+ledger entries and the campaign snapshot. Version 1 snapshots remain displayable and replayable;
+new commands act only on authorities carrying the version 2 state.
+
 ## Demo operator scripts
 
 These are the end-to-end simulated operator scripts used to verify the desk.
@@ -272,6 +345,20 @@ These are the end-to-end simulated operator scripts used to verify the desk.
    change to `barcelona`, the cargo destination change and the remaining optionality
    close. The trade book and audit record the effective diversion and its charge.
 
+### 4. Run a trading-house position and compare futures
+
+1. Open **Position**. Accept the Qatar production offtake (fixed origin, flexible destination),
+   the European term sale (flexible origin and destination) and the route-locked LNG Levant
+   fixture (Ras Laffan → Rotterdam). The offers state what each fixes and who chooses.
+2. Open the LNG Levant cargo. Nominate it as **source** to the production contract, **movement**
+   to the route-locked fixture and **delivery** to the European sale. All three coexist. A
+   diversion to Barcelona is blocked while the movement nomination is live.
+3. Advance to a checkpoint. Accept or change a decision, then branch from the checkpoint into the
+   mild-winter track. Compare runs: both branches agree before the fork and differ in prices,
+   cover, flexibility used and simulated contribution at the horizon.
+4. A spot sale confirmation appears as a spot contract with a delivery nomination; releasing a
+   nomination returns capacity and is recorded as a breach, not hidden.
+
 ## Assumptions to validate with LNG practitioners
 
 These are product decisions, not implementation defaults. The demo uses one explicitly
@@ -292,6 +379,11 @@ labelled template and must not present it as a market standard.
 
 - Authority, replay, idempotency, reservation, limits, bid validity, diversion
   effectiveness and buyer independence: `tests/commercial.test.mjs`.
+- Contract kinds, policies, nomination roles, origin/destination locks, derived capacity,
+  spot/source coexistence, delivery settlement, campaign events and schema validation:
+  `tests/contracts.test.mjs`.
+- Position lanes, one cargo serving three roles, route-lock blocking and checkpoint branches:
+  `tests/browser/position.spec.js`.
 - Advisory case building, missing assumptions, provenance and break-even presentation:
   `tests/valuation.test.mjs`.
 - Live simulated feed, pause, review sheet, agreement/confirmation, work queue, stale

@@ -12,9 +12,25 @@
 import { SNAPSHOT_SCHEMA_VERSION } from '../feed/contract.js';
 import { buildBidRecord, buyerCatalog, createBuyerRequirement } from './buyers.js';
 import { processCommand } from './commands.js';
+import {
+  CONTRACT_KIND,
+  CONTRACT_SIDE,
+} from './contracts.js';
+import {
+  applyCampaignEvents,
+  campaignTrack,
+  createSpotContractAndNomination,
+  deliveryReservedForCargo,
+  initPortfolio,
+  marketPriceFactor,
+  portfolioSnapshot,
+  postDiversionLedger,
+  reconcileNominations,
+  terminalOutcomeFor,
+} from './portfolio.js';
 import { scenario } from './scenario.js';
 
-export const COMMERCIAL_SCHEMA_VERSION = 1;
+export const COMMERCIAL_SCHEMA_VERSION = 2;
 
 export const COMMITMENT = Object.freeze({
   uncommitted: 'uncommitted',
@@ -38,10 +54,11 @@ function recordAudit(state, entry) {
 export function createCommercialState({
   scenarioData = scenario,
   seed = scenarioData.seed ?? 0,
+  trackId = null,
 } = {}) {
   const commercial = scenarioData.commercial;
   if (!commercial) throw new Error('the scenario has no commercial configuration');
-  return {
+  const state = {
     seed,
     scenarioData,
     config: commercial,
@@ -65,6 +82,8 @@ export function createCommercialState({
     audit: [],
     auditSeq: 0,
   };
+  initPortfolio(state, { trackId });
+  return state;
 }
 
 export function commitmentFor(state, cargoId) {
@@ -132,8 +151,80 @@ function trackedEnergy(state, engineSnapshot, cargoId) {
   return state.trackedCargos.get(cargoId)?.lastEnergyGJ ?? 0;
 }
 
+function renewTenderIfDue(state, tracked, engineSnapshot, simTimeMs) {
+  const renewalDelay = state.config.campaign?.marketRenewalDelayMs;
+  if (renewalDelay == null) return;
+  const latest = state.latestBidByCargo.get(tracked.cargoId);
+  if (!latest) return;
+  if (
+    tracked.tenderScheduledFrom !== latest.version &&
+    deriveBidStatus(latest, simTimeMs) !== BID_STATUS.current &&
+    latest.expiresAtMs + renewalDelay <= simTimeMs
+  ) {
+    tracked.tenderScheduledFrom = latest.version;
+    tracked.nextTenderAtMs = Math.max(
+      simTimeMs,
+      latest.withdrawnAtMs != null
+        ? latest.withdrawnAtMs + renewalDelay
+        : latest.expiresAtMs + renewalDelay,
+    );
+  }
+  if (tracked.nextTenderAtMs == null || simTimeMs < tracked.nextTenderAtMs) return;
+  const cargo = engineSnapshot.cargos?.[tracked.cargoId];
+  const commitment = commitmentFor(state, tracked.cargoId);
+  const pendingDiversion = activeDiversionRequestFor(state, tracked.cargoId);
+  const blocked =
+    !cargo ||
+    cargo.status !== 'available' ||
+    commitment.state !== COMMITMENT.uncommitted ||
+    pendingDiversion ||
+    deliveryReservedForCargo(state, tracked.cargoId);
+  if (blocked) {
+    tracked.nextTenderAtMs = simTimeMs + renewalDelay;
+    return;
+  }
+  tracked.renewalRound += 1;
+  const requirement = createBuyerRequirement({
+    cargo,
+    firstSeenMs: simTimeMs,
+    commercial: state.config,
+    seed: state.seed,
+    priceFactor: marketPriceFactor(state, cargo.destinationPort),
+    seedKey: `${cargo.id}:tender:${tracked.renewalRound}`,
+  });
+  const nextVersion = tracked.version + 1;
+  const renewed = buildBidRecord({
+    cargo,
+    requirement,
+    version: nextVersion,
+    issuedAtMs: simTimeMs,
+    template: state.template,
+  });
+  tracked.version = nextVersion;
+  tracked.requirement = requirement;
+  tracked.schedule = requirement.schedule;
+  tracked.scheduleApplied = 0;
+  tracked.hasBid = true;
+  tracked.nextTenderAtMs = null;
+  state.bids.push(renewed);
+  state.bidsByKey.set(`${renewed.bidId}@${renewed.version}`, renewed);
+  state.latestBidByCargo.set(tracked.cargoId, renewed);
+  recordAudit(state, {
+    atMs: simTimeMs,
+    type: 'bid-issued',
+    cargoId: tracked.cargoId,
+    bidId: renewed.bidId,
+    bidVersion: renewed.version,
+    buyerId: renewed.buyerId,
+    buyerName: renewed.buyerName,
+    expiresAtMs: renewed.expiresAtMs,
+    renewal: true,
+  });
+}
+
 export function ingestMarket(state, engineSnapshot, simTimeMs) {
   const terms = state.config;
+  applyCampaignEvents(state, simTimeMs);
   for (const vessel of engineSnapshot.vessels ?? []) {
     if (!vessel.cargoId) continue;
     const cargo = engineSnapshot.cargos?.[vessel.cargoId];
@@ -145,6 +236,7 @@ export function ingestMarket(state, engineSnapshot, simTimeMs) {
         firstSeenMs: simTimeMs,
         commercial: terms,
         seed: state.seed,
+        priceFactor: marketPriceFactor(state, cargo.destinationPort),
       });
       tracked = {
         cargoId: cargo.id,
@@ -158,8 +250,12 @@ export function ingestMarket(state, engineSnapshot, simTimeMs) {
         hasBid: false,
         lastRevision: cargo.revision,
         lastEnergyGJ: cargo.energyGJ,
+        lastLoadPort: cargo.loadPort,
         lastDestinationPort: cargo.destinationPort,
         missingAudited: false,
+        renewalRound: 0,
+        nextTenderAtMs: null,
+        tenderScheduledFrom: null,
       };
       state.trackedCargos.set(cargo.id, tracked);
       state.commitments.set(cargo.id, {
@@ -218,6 +314,7 @@ export function ingestMarket(state, engineSnapshot, simTimeMs) {
         tracked.lastDestinationPort = cargo.destinationPort;
       }
       tracked.lastEnergyGJ = cargo.energyGJ;
+      tracked.lastLoadPort = cargo.loadPort;
     }
 
     const optionality = cargo.optionality;
@@ -362,6 +459,7 @@ export function ingestMarket(state, engineSnapshot, simTimeMs) {
         buyerName: latest.buyerName,
       });
     }
+    renewTenderIfDue(state, tracked, engineSnapshot, simTimeMs);
   }
 
   for (const right of state.diversions.values()) {
@@ -379,9 +477,10 @@ export function ingestMarket(state, engineSnapshot, simTimeMs) {
       });
     }
   }
+  reconcileNominations(state, engineSnapshot, simTimeMs);
 }
 
-export function resolveTimeEvents(state, simTimeMs) {
+export function resolveTimeEvents(state, simTimeMs, engineSnapshot = null) {
   const workflow = state.config.workflow;
   for (const instruction of state.instructions) {
     if (instruction.type === 'submitCargoSale') {
@@ -416,6 +515,7 @@ export function resolveTimeEvents(state, simTimeMs) {
           type: 'cargoSale',
           cargoId: reservation.cargoId,
           cargoRevision: reservation.cargoRevision,
+          loadPortId: reservation.loadPortId ?? null,
           bidId: reservation.bidId,
           bidVersion: reservation.bidVersion,
           buyerId: reservation.buyerId,
@@ -503,11 +603,7 @@ export function resolveTimeEvents(state, simTimeMs) {
         (request.state === 'requested' || request.state === 'awaiting_acceptance') &&
         simTimeMs >= request.acceptanceDueAtMs
       ) {
-        const acceptance = state.config.diversionTerms;
-        const outcome =
-          acceptance.operationalAcceptance?.[request.destinationPortId] ??
-          acceptance.defaultOutcome ??
-          { outcome: 'accepted' };
+        const outcome = terminalOutcomeFor(state, request.destinationPortId);
         if (outcome.outcome === 'accepted') {
           request.state = 'effective';
           request.effectiveAtMs = request.acceptanceDueAtMs;
@@ -515,6 +611,7 @@ export function resolveTimeEvents(state, simTimeMs) {
           request.reason = null;
           instruction.status = 'completed';
           instruction.completedAtMs = request.acceptanceDueAtMs;
+          postDiversionLedger(state, request);
           recordAudit(state, {
             atMs: request.acceptanceDueAtMs,
             type: 'diversion-effective',
@@ -551,36 +648,13 @@ export function resolveTimeEvents(state, simTimeMs) {
     const confirmedAtMs = agreement.confirmationDueAtMs;
     agreement.status = 'confirmed';
     agreement.confirmedAtMs = confirmedAtMs;
-    const contract = {
-      id: `ctr-${agreement.instructionId}`,
-      agreementId: agreement.id,
-      instructionId: agreement.instructionId,
-      cargoId: agreement.cargoId,
-      cargoRevision: agreement.cargoRevision,
-      buyerId: agreement.buyerId,
-      buyerName: agreement.buyerName,
-      destinationPortId: agreement.destinationPortId,
-      energyGJ: agreement.energyGJ,
-      priceUsdPerGj: agreement.priceUsdPerGj,
-      currency: agreement.currency,
-      priceUnit: agreement.priceUnit,
-      priceBasis: agreement.priceBasis,
-      quantityBasis: agreement.quantityBasis,
-      totalContractValueUsd: agreement.totalContractValueUsd,
-      deliveryTerms: agreement.deliveryTerms,
-      conditions: [...agreement.conditions],
-      termsTemplateId: agreement.termsTemplateId,
-      termsTemplateVersion: agreement.termsTemplateVersion,
+    const cargo = engineSnapshot?.cargos?.[agreement.cargoId] ?? null;
+    const { contract } = createSpotContractAndNomination(
+      state,
+      { ...agreement, confirmedAtMs },
+      cargo,
       confirmedAtMs,
-      obligations: {
-        deliverWholeCargoTo: agreement.destinationPortId,
-        quantityBasis: agreement.quantityBasis,
-        deliveryWindow: state.template.deliveryWindow,
-        titleTransfer: state.template.titleTransfer,
-        documentaryConfirmation: 'Recorded when the contract was confirmed',
-      },
-    };
-    state.contracts.push(contract);
+    );
     agreement.contractId = contract.id;
     const commitment = commitmentFor(state, agreement.cargoId);
     state.commitments.set(agreement.cargoId, {
@@ -608,6 +682,7 @@ export function nextEventTime(state, simTimeMs) {
     if (tracked.hasBid && tracked.scheduleApplied < tracked.schedule.length) {
       consider(tracked.schedule[tracked.scheduleApplied].atMs);
     }
+    if (tracked.nextTenderAtMs != null) consider(tracked.nextTenderAtMs);
     const latest = state.latestBidByCargo.get(tracked.cargoId);
     if (
       latest &&
@@ -616,6 +691,17 @@ export function nextEventTime(state, simTimeMs) {
       latest.supersededAtMs == null
     ) {
       consider(latest.expiresAtMs);
+    }
+  }
+  const track = campaignTrack(state);
+  for (const event of track?.events ?? []) {
+    if (state.campaign.appliedEventIds.includes(event.id)) continue;
+    consider(state.scenarioData.startTimeMs + event.atOffsetMs);
+  }
+  for (const offer of state.offers) {
+    if (offer.acceptedAtMs == null && offer.withdrawnAtMs == null) {
+      consider(offer.publishedAtMs);
+      consider(offer.expiresAtMs);
     }
   }
   for (const right of state.diversions.values()) {
@@ -676,6 +762,22 @@ export function computeLimitUsage(state, engineSnapshot, simTimeMs) {
     agreedSaleValueUsd += reservation.saleValueUsd;
     buyerConcentrationUsd[reservation.buyerId] =
       (buyerConcentrationUsd[reservation.buyerId] ?? 0) + reservation.saleValueUsd;
+  }
+  for (const contract of state.contracts) {
+    if (
+      contract.source !== 'offer' ||
+      contract.kind !== CONTRACT_KIND.volume ||
+      contract.side !== CONTRACT_SIDE.demand
+    ) {
+      continue;
+    }
+    const value =
+      contract.quantityGJ *
+      (1 + (contract.tolerancePct ?? 0) / 100) *
+      contract.priceUsdPerGj;
+    agreedSaleValueUsd += value;
+    buyerConcentrationUsd[contract.counterpartyId] =
+      (buyerConcentrationUsd[contract.counterpartyId] ?? 0) + value;
   }
   let diversionCostUsd = 0;
   for (const request of state.diversionRequests) {
@@ -747,6 +849,25 @@ export function checkProposalLimits(state, proposal, engineSnapshot, simTimeMs) 
       'limit-diversion-cost',
       'Diversion cost (USD)',
     );
+  } else if (proposal.type === 'acceptContractOffer') {
+    const value = proposal.valueUsd ?? 0;
+    if (value > 0) {
+      check(
+        'maxAgreedSaleValueUsd',
+        usage.agreedSaleValueUsd + value,
+        limits.maxAgreedSaleValueUsd,
+        'limit-agreed-sale-value',
+        'Aggregate agreed sale value (USD)',
+      );
+      const buyerExisting = usage.buyerConcentrationUsd[proposal.counterpartyId] ?? 0;
+      check(
+        'maxBuyerConcentrationUsd',
+        buyerExisting + value,
+        limits.maxBuyerConcentrationUsd,
+        'limit-buyer-concentration',
+        `Buyer concentration for ${proposal.counterpartyId} (USD)`,
+      );
+    }
   }
   return { ok: failures.length === 0, failures, usage };
 }
@@ -767,11 +888,8 @@ export function commercialSnapshot(state, engineSnapshot, simTimeMs) {
     ...agreement,
     conditions: [...agreement.conditions],
   }));
-  const contracts = state.contracts.map((contract) => ({
-    ...contract,
-    conditions: [...contract.conditions],
-    obligations: { ...contract.obligations },
-  }));
+  const portfolio = portfolioSnapshot(state, engineSnapshot, simTimeMs);
+  const contracts = portfolio.contracts;
   const reservationRecords = state.reservations.map((reservation) => ({
     ...reservation,
     conditions: [...reservation.conditions],
@@ -791,6 +909,14 @@ export function commercialSnapshot(state, engineSnapshot, simTimeMs) {
     instructions,
     agreements,
     contracts,
+    offers: portfolio.offers,
+    nominations: portfolio.nominations,
+    deliveries: portfolio.deliveries,
+    ledger: portfolio.ledger,
+    portfolio: {
+      result: portfolio.result,
+      campaign: portfolio.campaign,
+    },
     reservations: reservationRecords,
     commitments,
     limits: { ...state.config.limits, usage },
@@ -802,9 +928,10 @@ export function createCommercialAuthority({
   simulator,
   scenarioData = scenario,
   seed = scenarioData.seed ?? 0,
+  trackId = null,
 }) {
 
-  const state = createCommercialState({ scenarioData, seed });
+  const state = createCommercialState({ scenarioData, seed, trackId });
   let simTimeMs = scenarioData.startTimeMs;
   let sequence = 0;
   let clock = { paused: false, speed: 1 };

@@ -122,7 +122,34 @@ in G-1.2 and uses at least two markers so a document-flow offset cannot cancel o
    validity, agreement timing and diversion acceptance only move when simulation time moves, and
    the same scenario version, seed and ordered commands MUST replay to identical snapshots.
 
-## G-5 · Specification and test gate
+## G-5 · The position separates contract kinds and plays scenarios
+
+1. The Position workspace MUST distinguish volume contracts, route-locked voyages and spot
+   cargoes by structure, wording and card anatomy, not colour alone. Volume contracts lead with
+   energy and period, voyages with vessel and A → B, spot cargoes with the named cargo and fixed
+   origin. Kind wording MUST travel to the trade book and cargo workspace.
+2. Every contract and offer MUST state an explicit origin policy and destination policy — a fixed
+   port or a named set with its chooser. No implicit wildcard is allowed. Acceptance fixes clauses
+   and MUST NOT itself choose a cargo, choose within a flexible clause or move a ship.
+3. A cargo MAY serve a source, movement and delivery nomination at once, at most one live
+   nomination per role. Remaining volume MUST be derived from nominations, and release MUST return
+   capacity explicitly. A spot sale confirmation MUST create its spot contract and delivery
+   nomination together.
+4. A live route-locked movement nomination fixes vessel, load port and discharge port and MUST
+   block an off-route diversion with the same visible code and reason the authority applies. A
+   chosen destination MUST already be physically planned; only an effective diversion may change a
+   route.
+5. Scenario events and checkpoints MUST be deterministic and apply once on simulation time.
+   Events may change prices, demand and terminal acceptance but not routes. A branch MUST be a
+   worker replay verified against its parent at the fork, never a page-side calculation or a
+   second authority.
+6. After-action measures MUST come from contracts, nominations, delivery evidence and rejection
+   records. Simulated contract contribution is a bounded ledger recognised on physical delivery
+   from feed prices; it MUST be labelled as a scenario result and kept separate from cash, margin
+   and the advisory valuation model. Same-scenario choices and different futures MUST remain
+   distinct comparisons.
+
+## G-6 · Specification and test gate
 
 Every UI change MUST satisfy all of the following before it is considered complete:
 
