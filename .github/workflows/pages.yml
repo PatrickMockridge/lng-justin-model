@@ -49,6 +49,7 @@ jobs:
           node-version: 24
           cache: npm
       - run: curl https://rustwasm.github.io/wasm-pack/installer/init.sh -sSf | sh
+      - run: cargo install mdbook --version 0.5.4 --locked
       - run: npm ci
       - run: npx playwright install --with-deps chromium
       - run: npm run verify:ui

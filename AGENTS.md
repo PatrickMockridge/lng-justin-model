@@ -17,6 +17,11 @@ specification is stale; resolve the disagreement and update both in the same cha
 | [`docs/model.md`](docs/model.md) | The Rust valuation model, its state and assumptions. |
 | [`docs/provenance.md`](docs/provenance.md) | The basis of simulated inputs, market data and bundled geography. |
 
+The published book in `book/` explains the domain, the app and the technical design. Its
+specification chapters include the files above; do not copy a rule into the book. Edit the
+canonical document in `docs/`, and update the explanatory chapter only when the reason or the
+explanation changes. The book is built with mdBook and served at `/book` beside the app.
+
 ## UI non-negotiables
 
 - Map markers are positioned by the map library. Never style the marker root's `position`,
@@ -44,7 +49,10 @@ npx playwright install --with-deps chromium
 npm run verify:ui
 ```
 
-`verify:ui` runs the contract check, Node tests, static build and Playwright suite.
+`verify:ui` runs the contract check, Node tests, the app and book builds, the generated-book
+link check and the Playwright suite. It requires `mdbook` on the path
+(`cargo install mdbook --locked`); `./scripts/build-app.sh` still builds the app alone for map
+work.
 
 Also run the relevant checks when touching these areas:
 

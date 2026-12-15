@@ -18,6 +18,7 @@ diversion terms, quotes, instructions, agreements, contracts and sea routes are 
 commercial authority never runs the Rust core; only the separate advisory valuation worker does.
 
 Live demonstration: <https://patrickmockridge.github.io/lng-justin-model/>  
+Manual and technical guide: <https://patrickmockridge.github.io/lng-justin-model/book/>  
 Source: <https://github.com/PatrickMockridge/lng-justin-model>
 
 It is public and licensed AGPL-3.0-only. The demonstration uses simulated positions, cargo
@@ -42,6 +43,7 @@ trading or project-finance model.
 | `AGENTS.md` | Entry point for contributors and agents: required specifications, non-negotiables and verification. |
 | `docs/canals.md` | The Suez and Panama model, rule snapshots, ship limits and geometry constraints. |
 | `docs/provenance.md` | The basis of the reference voyage inputs and bundled geography. |
+| `book/` | The published guide: LNG fundamentals, an operator manual for the app and the technical reference. The normative documents above are included in its specification section and remain canonical. |
 
 Physics and chemistry come from [Azoth](https://github.com/PatrickMockridge/Azoth),
 pinned to one revision. The core does not copy correlations from it.
@@ -97,7 +99,11 @@ npm ci
 node scripts/serve-dist.mjs
 ```
 
-Open <http://127.0.0.1:4173/lng-justin-model/>. The map shows a simulated fleet of 26 LNG
+Open <http://127.0.0.1:4173/lng-justin-model/>. To build and read the book beside the app,
+install [mdBook](https://rust-lang.github.io/mdBook/) and run `npm run build:site` instead of
+`./scripts/build-app.sh`; the guide is then at
+<http://127.0.0.1:4173/lng-justin-model/book/>. The app-only build does not require mdBook.
+The map shows a simulated fleet of 26 LNG
 carriers moving along validated sea routes, including Suez and Panama transits. Vessel markers
 are anchored to the map projection through zoom, pan and resize. MapLibre's worker is served from
 the same origin, geometry loading is retried and does not delay vessels, and a 2D canvas map

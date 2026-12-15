@@ -16,6 +16,10 @@ const types = {
   '.geojson': 'application/geo+json; charset=utf-8',
   '.svg': 'image/svg+xml',
   '.wasm': 'application/wasm',
+  '.woff': 'font/woff',
+  '.woff2': 'font/woff2',
+  '.ttf': 'font/ttf',
+  '.png': 'image/png',
 };
 
 function resolveFile(urlPath) {
@@ -51,6 +55,11 @@ const server = createServer(async (req, res) => {
   try {
     let info = await stat(file);
     if (info.isDirectory()) {
+      if (!url.pathname.endsWith('/')) {
+        res.writeHead(308, { location: `${url.pathname}/${url.search}` });
+        res.end();
+        return;
+      }
       file = path.join(file, 'index.html');
       info = await stat(file);
     }

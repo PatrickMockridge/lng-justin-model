@@ -281,6 +281,11 @@ A ship page's URL identifies the vessel. Reload MAY reopen that vessel from a ne
 Filters, map view, connection state and all economics MUST NOT be restored from the URL, browser
 storage, history or another tab.
 
+### NAV-2 · The app links to its manual
+
+The app header MUST provide a visible link to the book served at `book/` beside the app. Leaving
+for the manual and returning MUST NOT leave the app in a state that requires a reload.
+
 ### ERR-1 · A missing vessel is an explicit state
 
 A ship link that names a vessel absent from the accepted snapshot MUST show a not-found state,
@@ -305,6 +310,7 @@ Clause headings and this table must name the same set. The checker in
 | OWN-2 | `app/model/view.js#shipView` | `tests/view.test.mjs#a locked cargo never shows a price or optionality` |
 | SNAP-1 | `app/model/feed.js#acceptFeedUpdate` | `tests/view.test.mjs#an older snapshot is ignored and a repeated one only changes connection` |
 | SNAP-2 | `app/model/view.js#quoteStatus` | `tests/view.test.mjs#a stale connection removes economics and optionality` |
+| NAV-2 | `app/index.html#manual-link` | `tests/browser/book.spec.js#the app header opens the manual and the app resumes normally after returning` |
 | CARGO-1 | `app/model/view.js#quoteStatus` | `tests/view.test.mjs#a quote must match cargo identity and revision and remain valid` |
 | CARGO-2 | `app/model/view.js#buildCargoView` | `tests/view.test.mjs#a locked cargo never shows a price or optionality` |
 | CARGO-3 | `app/model/view.js#optionalityStatus` | `tests/view.test.mjs#optionality can close while available cargo keeps its current price` |

@@ -2737,3 +2737,21 @@ a {
 .fallback-map-controls button:focus-visible {
   background: #123440;
 }
+
+.manual-link {
+  display: inline-flex;
+  align-items: center;
+  padding: 5px 10px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  color: var(--ink-soft);
+  font-size: 11px;
+  text-decoration: none;
+  white-space: nowrap;
+}
+
+.manual-link:hover,
+.manual-link:focus-visible {
+  border-color: var(--accent);
+  color: var(--ink);
+}

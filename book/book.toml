@@ -1,0 +1,16 @@
+[book]
+title = "LNG, cargo and optionality"
+authors = ["Patrick Mockridge"]
+description = "LNG fundamentals, a guide to the simulated cargo desk, and the technical design of the model."
+language = "en"
+src = "src"
+
+[build]
+build-dir = "../dist/book"
+create-missing = false
+
+[output.html]
+default-theme = "navy"
+preferred-dark-theme = "navy"
+git-repository-url = "https://github.com/PatrickMockridge/lng-justin-model"
+edit-url-template = "https://github.com/PatrickMockridge/lng-justin-model/edit/main/book/{path}"
