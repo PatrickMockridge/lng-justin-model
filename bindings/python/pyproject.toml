@@ -1,0 +1,15 @@
+[build-system]
+requires = ["maturin>=1.7,<2.0"]
+build-backend = "maturin"
+
+[project]
+name = "justin"
+version = "0.1.0"
+description = "LNG cargo value with boil-off and optionality: Python access to the Justin core"
+requires-python = ">=3.12"
+license = { text = "AGPL-3.0-only" }
+authors = [{ name = "Patrick Mockridge" }]
+
+[tool.maturin]
+python-source = "python"
+module-name = "justin._justin"

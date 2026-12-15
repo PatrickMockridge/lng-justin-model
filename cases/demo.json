@@ -1,0 +1,38 @@
+{
+  "ship": {
+    "tank_ua_w_per_k": 3000.0,
+    "propulsion_power_w": 15000000.0,
+    "substeps": 4,
+    "reliquefaction_capacity_mol_per_s": 100.0,
+    "reliquefaction_work_j_per_mol": 23000.0,
+    "reliquefaction_efficiency": 0.4
+  },
+  "conditions": {
+    "duration_s": 259200.0,
+    "sea_temperature_k": 288.0
+  },
+  "cargo": {
+    "composition": [0.92, 0.05, 0.02, 0.01],
+    "total_moles": 4000000000.0,
+    "pressure_pa": 120000.0
+  },
+  "network": {
+    "locations": ["origin", "junction", "hub_a", "hub_b"],
+    "hubs": ["hub_a", "hub_b"],
+    "edges": {
+      "origin": ["junction", "hub_a", "hub_b"],
+      "junction": ["hub_a", "hub_b"]
+    }
+  },
+  "origin": "origin",
+  "seed": 0,
+  "market_controls": {
+    "hub_a": "hub_a",
+    "hub_b": "hub_b",
+    "forward_price_per_j": 9e-9,
+    "spread_per_j": 3e-9,
+    "probability_a_tight": 0.5,
+    "fuel_price_per_j": 10e-9,
+    "discount_factor": 0.9997
+  }
+}

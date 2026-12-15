@@ -1,0 +1,14 @@
+/target/
+/.venv/
+/dist/
+/node_modules/
+/test-results/
+/playwright-report/
+__pycache__/
+*.py[cod]
+*.so
+*.pyd
+.pytest_cache/
+.ruff_cache/
+*.egg-info/
+.maturin/

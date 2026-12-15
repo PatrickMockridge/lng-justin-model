@@ -1,0 +1,19 @@
+[package]
+name = "justin-python"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+description = "The Justin core, compiled for Python"
+repository.workspace = true
+homepage.workspace = true
+
+[lib]
+name = "_justin"
+crate-type = ["cdylib"]
+
+[dependencies]
+justin-core = { path = "../../core" }
+serde_json.workspace = true
+pyo3.workspace = true
+

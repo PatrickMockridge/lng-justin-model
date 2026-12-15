@@ -1,0 +1,18 @@
+[package]
+name = "justin-wasm"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+description = "The Justin core, compiled for a browser"
+repository.workspace = true
+homepage.workspace = true
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+justin-core = { path = "../../core" }
+serde_json.workspace = true
+wasm-bindgen = "0.2"
+

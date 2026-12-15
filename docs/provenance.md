@@ -1,0 +1,52 @@
+# Reference voyage inputs
+
+The demonstration is a constructed case, not a vessel fixture, a cargo certificate or a
+market observation. The inputs are chosen together to be internally plausible and to put
+the daily boil-off rate in a familiar order of magnitude. They are not fitted to a
+particular ship, terminal or trade.
+
+## Cargo
+
+| Input | Demo value | Basis |
+| --- | --- | --- |
+| Composition | methane 0.92, ethane 0.05, propane 0.02, nitrogen 0.01 | A lean LNG composition. |
+| Moles | 4.0e9 mol | About 70 kt with this composition, a conventional LNG carrier parcel. |
+| Pressure | 120 kPa | A representative cargo-tank pressure. |
+
+## Ship and conditions
+
+| Input | Demo value | Basis |
+| --- | --- | --- |
+| Effective tank UA | 3000 W/K | Chosen with sea temperature and cargo temperature to give about 0.1% of the cargo per day as boil-off. This is an effective parameter, not a measured vessel UA. |
+| Propulsion power | 15 MW | A representative demand for a conventional LNG carrier under way. |
+| Reliquefaction capacity | 100 mol/s | About 140 t/day, sized above the demo boil-off so the plant can act on it. |
+| Reliquefaction work | 23 kJ/mol | About 0.36 kWh/kg of vapour. |
+| Reliquefaction efficiency | 0.4 | Fraction of fuel gas value delivered as shaft work. |
+| Sea temperature | 288 K | A warm-route condition. |
+| Leg duration | 3 days | One market interval and one leg. |
+
+The actual model result with these inputs is about 4,250 kmol/day of vapour generated for
+a 4,000,000 kmol cargo, or about 0.11% per day. The demonstration legs are straight lines
+between illustrative positions for Ras Laffan, a diversion point and the consuming hubs
+Dahej and Kochi. Weather, currents, canal routing and port time are not modelled.
+
+## Market
+
+| Input | Demo value | Basis |
+| --- | --- | --- |
+| Forward price | $9/GJ at both hubs | A round, illustrative level. |
+| Destination spread | ±$3/GJ | An explicit sensitivity control. |
+| Pricing weight of A tight | 50% | An input to the valuation, not a forecast. |
+| Bought fuel price | $10/GJ | An illustrative fuel level. |
+| Discount factor | 0.9997 per 3-day leg | About 3.7% a year if compounded over the modelled leg length. |
+
+The two-outcome tree does not impose a no-arbitrage relationship between the forward
+price and the two branch prices. It is an explicit scenario market. The seed selects
+which branch is revealed at the diversion point; replaying the same seed and commands
+gives the same voyage.
+
+## What is not sourced
+
+The prices, the route, the ship and the cargo are simulated. No result in the
+demonstration is a trading recommendation or a project valuation. The component
+properties and equilibrium calculations come from the pinned Azoth revision.

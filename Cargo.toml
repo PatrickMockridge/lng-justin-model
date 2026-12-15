@@ -1,0 +1,25 @@
+[workspace]
+resolver = "3"
+members = ["core", "bindings/wasm", "bindings/python"]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.85"
+license = "AGPL-3.0-only"
+description = "A physical-commercial model of LNG cargoes, boil-off and optionality"
+repository = "https://github.com/PatrickMockridge/lng-justin-model"
+homepage = "https://patrickmockridge.github.io/lng-justin-model/"
+
+[workspace.dependencies]
+azoth-core = { git = "https://github.com/PatrickMockridge/Azoth", rev = "2300412b30f3bb9808a06262d67914102e688433" }
+azoth-eos = { git = "https://github.com/PatrickMockridge/Azoth", rev = "2300412b30f3bb9808a06262d67914102e688433" }
+azoth-standards = { git = "https://github.com/PatrickMockridge/Azoth", rev = "2300412b30f3bb9808a06262d67914102e688433" }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+thiserror = "2"
+pyo3 = { version = "0.29", features = ["abi3-py312"] }
+
+[profile.release]
+lto = true
+codegen-units = 1

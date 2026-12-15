@@ -1,0 +1,12 @@
+{
+  "name": "lng-justin-model-browser-tests",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "serve:dist": "node scripts/serve-dist.mjs",
+    "test:browser": "playwright test"
+  },
+  "devDependencies": {
+    "@playwright/test": "1.66.0"
+  }
+}
