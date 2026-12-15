@@ -9,10 +9,10 @@ capacity carry that optionality into an investment case.
 This repository holds the first piece: **a voyage whose boil-off is a physical ledger and
 whose cargo value is a decision made with the information available at the time**.
 
-It also contains the map-first fleet interface: a world map of LNG carriers, a page for every
-ship, and cargo pricing and optionality on cargo that is available and not already locked. Its
-vessel feed, cargo records, market quotes and sea routes are simulated. The fleet page does not
-load the Rust core in this iteration.
+It also contains the map-first LNG cargo workspace: a world map of carriers, a cargo market
+board, a selected-cargo inspector, a page for every ship, and cargo pricing and optionality on
+cargo that is available and not already locked. Its vessel feed, cargo records, market quotes
+and sea routes are simulated. The fleet page does not load the Rust core in this iteration.
 
 Live demonstration: <https://patrickmockridge.github.io/lng-justin-model/>  
 Source: <https://github.com/PatrickMockridge/lng-justin-model>
@@ -28,12 +28,14 @@ trading or project-finance model.
 | `core/` | The Rust model: physical cargo operations, valuation and the stateful voyage session. No browser, Python or file logic. |
 | `bindings/wasm/` | Browser binding for the core (not loaded by the fleet page). Documents in, snapshots out. No model logic. |
 | `bindings/python/` | Python surface. The same core and the same documents. No model logic. |
-| `app/` | The fleet interface: a world map, ship pages, simulated feed and land-avoiding routes. |
+| `app/` | The cargo and fleet workspace: a world map, cargo board, inspector, ship pages, simulated feed and land-avoiding routes. |
 | `analysis/` | Python scripts that run cases through the core and report results. |
 | `cases/` | Versioned simulated cases. `demo.json` is used by the core regression tests and the sweep. |
 | `tools/routes/` | The sea and canal network, route generator and geometry validator. |
 | `docs/model.md` | The model's definitions, assumptions and limits. |
 | `docs/fleet-ui-contract.md` | Who owns fleet UI state, cargo display rules, route constraints and their tests. |
+| `docs/ui-specification.md` | Map anchoring, cargo-workspace, live-DOM and UI verification requirements. |
+| `AGENTS.md` | Entry point for contributors and agents: required specifications, non-negotiables and verification. |
 | `docs/canals.md` | The Suez and Panama model, rule snapshots, ship limits and geometry constraints. |
 | `docs/provenance.md` | The basis of the reference voyage inputs and bundled geography. |
 
@@ -92,15 +94,24 @@ node scripts/serve-dist.mjs
 ```
 
 Open <http://127.0.0.1:4173/lng-justin-model/>. The map shows a simulated fleet of 26 LNG
-carriers moving along validated sea routes, including Suez and Panama transits. The list filters by name, navigation status and
-cargo state. Selecting a ship opens its own link, `#/ships/<id>`, with its track, projected
-route, canal access and cargo. A ship that does not fit a canal's length, beam, draft or air
-draught is routed around it; the page shows the failed limit and the dated rule snapshot.
+carriers moving along validated sea routes, including Suez and Panama transits. Vessel markers
+are anchored to the map projection through zoom, pan and resize.
 
-Cargo that is available and not locked shows synthetic pricing and, while its diversion
-window is open, optionality and alternative destinations. Locked cargo and ships without
-cargo show no economics. The simulation is labelled throughout. The page loads no remote map
-tiles: land geometry, routes and the MapLibre browser build are served from the site.
+The default **Cargo market** tab lists available cargos with their indicative unit price,
+indicative cargo value, diversion value, quote time remaining and diversion deadline. Selecting
+a cargo keeps the board in place, highlights and fits its route, and opens the commercial
+inspector with the same terms shown on the ship page. The **Fleet** tab filters vessels by name,
+navigation status and cargo state. Selecting a ship opens its own link, `#/ships/<id>`, with its
+cargo terms, position, track, projected route and canal access. A ship that does not fit a
+canal's length, beam, draft or air draught is routed around it; the page shows the failed limit
+and the dated rule snapshot.
+
+Cargo that is available and not locked shows synthetic indicative pricing and, while its
+diversion window is open, diversion value and alternative destinations. Locked cargo and ships
+without cargo show no economics. No current quote or amount is displayed when the feed is not
+live. The feed supplies one indicative quote per cargo; bids, asks, orders and execution are not
+modelled. The simulation is labelled throughout. The page loads no remote map tiles: land
+geometry, routes and the MapLibre browser build are served from the site.
 
 Routes come from a committed sea network generated on a navigable-water grid and checked
 against the same Natural Earth land polygons the map draws. Regenerate the data only when
@@ -145,15 +156,14 @@ cargo test --workspace
 .venv/bin/python -m unittest discover -s bindings/python/tests -v
 
 npm ci
-npm run check:state
-npm run test:unit
-./scripts/build-app.sh
-npx playwright install chromium
-npx playwright test
+npx playwright install --with-deps chromium
+npm run verify:ui
 ```
 
-The contract check requires every clause in `docs/fleet-ui-contract.md` to name an
-implementation symbol and a test that exist. Unit tests cover cargo eligibility, snapshot replacement, simulator movement, canal rule
+`verify:ui` is the mandatory browser gate described in
+[`docs/ui-specification.md`](docs/ui-specification.md): contract traceability, Node tests, static
+build and Playwright. The contract check requires every clause in `docs/fleet-ui-contract.md` to
+name an implementation symbol and a test that exist. Unit tests cover cargo eligibility, snapshot replacement, simulator movement, canal rule
 boundaries, canal route choice and every committed route's clearance from land and canal barriers. The Rust
 suite includes a regression test over `cases/demo.json`; the Python suite checks the same
 reference results through the binding; the browser suite runs from `dist/` at the Pages subpath
@@ -169,9 +179,9 @@ deploy the tested `dist/` artifact through GitHub Pages.
 - **Valuation** chooses among operations against a market description. It does not
   calculate vapour, heat or composition.
 - **Bindings** transfer documents, commands and snapshots. They contain no business logic.
-- **The fleet page** draws the map and renders complete fleet snapshots. It does not move a
-  ship, cut a route, infer cargo or calculate a price. Its simulated feed follows the same
-  snapshot contract a live adapter would implement.
+- **The cargo and fleet workspace** draws the map and renders complete fleet snapshots. It does
+  not move a ship, cut a route, infer cargo or calculate a price. Its simulated feed follows the
+  same snapshot contract a live adapter would implement.
 - **The simulated feed and quotes** stand outside the Rust value calculation in this
   iteration. A later quote service can feed the same interface; the boundary between the
   page and the source does not change.

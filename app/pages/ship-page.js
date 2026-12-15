@@ -2,40 +2,18 @@ import {
   escapeHtml,
   formatCoordinates,
   formatDuration,
-  formatEnergy,
-  formatMoneyCompact,
   formatNumber,
-  formatPrice,
-  formatSignedMoney,
-  formatUtc,
   formatUtcTime,
 } from '../components/format.js';
+import {
+  cargoBadge,
+  renderCargoCommercial,
+} from '../components/cargo-commercial.js';
+import { morphHtml } from '../components/morph.js';
 
 function statusBadge(status, label) {
   return `<span class="status-pill" data-status="${escapeHtml(status)}"><span class="status-glyph" aria-hidden="true"></span>${escapeHtml(label)}</span>`;
 }
-
-function cargoBadge(cargo) {
-  return `<span class="cargo-badge" data-cargo="${escapeHtml(cargo.kind)}">${escapeHtml(cargo.statusLabel)}</span>`;
-}
-
-function priceMessage(reason) {
-  switch (reason) {
-    case 'stale-connection':
-      return 'Current pricing and optionality are withheld while the feed is not live.';
-    case 'missing':
-      return 'No current simulated quote is attached to this cargo.';
-    case 'superseded':
-      return 'The available quote predates the current cargo revision.';
-    case 'not-yet-valid':
-      return 'The available quote is not yet valid at the supplied simulation time.';
-    case 'expired':
-      return 'The last quote for this cargo has expired.';
-    default:
-      return 'No current price is available.';
-  }
-}
-
 
 function formatMetres(value) {
   return Number.isFinite(value) ? `${value.toFixed(1)} m` : '—';
@@ -97,7 +75,7 @@ function renderCanalAccess(vessel) {
   if (!access?.canals?.length) return '';
   const condition = access.condition === 'ballast' ? 'Ballast' : 'Laden';
   return `
-    <section class="ship-section canal-section" data-testid="canal-access">
+    <section class="ship-section canal-section" data-key="canal-access" data-testid="canal-access">
       <div class="section-heading">
         <h2>Canal access</h2>
         <span class="last-known">${escapeHtml(condition)} condition</span>
@@ -114,7 +92,7 @@ function renderCanalAccess(vessel) {
               .map((doc) => `${doc.title}${doc.provision ? `, ${doc.provision}` : ''}${doc.edition ? ` (${doc.edition})` : ''}`)
               .join(' · ');
             return `
-              <article class="canal-card" data-canal-id="${escapeHtml(canal.canalId)}" data-eligible="${eligible}">
+              <article class="canal-card" data-key="canal-${escapeHtml(canal.canalId)}" data-canal-id="${escapeHtml(canal.canalId)}" data-eligible="${eligible}">
                 <header class="canal-card-head">
                   <h3>${escapeHtml(canal.name)}</h3>
                   <span class="canal-status" data-eligible="${eligible}">${eligible ? 'Eligible' : 'Not eligible'}</span>
@@ -160,149 +138,14 @@ function renderCanalAccess(vessel) {
   `;
 }
 
-function renderMoney(price, optionalityOpen, currentPortId) {
-  if (!price) return '';
-  const current =
-    price.destinations.find((destination) => destination.portId === currentPortId) ??
-    price.destinations[0];
+function renderCargoSection(cargo) {
   return `
-    <div class="economics" data-testid="economics">
-      <div class="subhead">
-        <h3>Simulated pricing</h3>
-        <span class="asof">Quoted ${escapeHtml(formatUtcTime(price.issuedAtMs))}</span>
-      </div>
-      <div class="money-grid">
-        <div class="money-tile">
-          <span class="tile-label">Cargo value</span>
-          <strong>${escapeHtml(formatMoneyCompact(price.cargoValueUsd))}</strong>
-          <span class="tile-note">${escapeHtml(current?.portName ?? 'Planned destination')}</span>
-        </div>
-        ${
-          optionalityOpen
-            ? `<div class="money-tile accent">
-                <span class="tile-label">Option value</span>
-                <strong>${escapeHtml(formatMoneyCompact(price.optionValueUsd))}</strong>
-                <span class="tile-note">Best: ${escapeHtml(price.bestDestinationName)}</span>
-              </div>`
-            : ''
-        }
-        <div class="money-tile">
-          <span class="tile-label">Unit price</span>
-          <strong>${escapeHtml(formatPrice(price.unitPriceUsdPerGj))}</strong>
-          <span class="tile-note">USD/GJ</span>
-        </div>
-      </div>
-      <p class="fine-print">Synthetic quote for the planned destination. Not a market price.</p>
-    </div>
-  `;
-}
-
-function renderOptionality(cargo) {
-  if (cargo.optionalityReason === 'open' && cargo.optionality) {
-    const optionality = cargo.optionality;
-    const currentValue = cargo.price?.destinations.find(
-      (destination) => destination.portId === cargo.details.destinationPort,
-    );
-    return `
-      <div class="optionality" data-testid="optionality">
-        <div class="subhead">
-          <h3>Diversion window</h3>
-          <span class="asof">Closes in ${escapeHtml(formatDuration(optionality.closesAtMs - cargo.snapshotTimeMs))}</span>
-        </div>
-        <p class="body-copy">The cargo can still be redirected at ${escapeHtml(optionality.junctionName)}.</p>
-        <ul class="destination-list">
-          <li class="destination-row is-current">
-            <span class="destination-name">${escapeHtml(cargo.details.destinationPortName)} <em>planned</em></span>
-            ${currentValue ? `<span class="destination-value">${escapeHtml(formatMoneyCompact(currentValue.valueUsd))}</span>` : ''}
-          </li>
-          ${optionality.alternatives
-            .map(
-              (alternative) => `
-                <li class="destination-row">
-                  <span class="destination-name">${escapeHtml(alternative.portName)}${alternative.canals?.length ? `<small class="destination-canal">via ${escapeHtml(alternative.canals.map((canal) => canal.name).join(', '))}</small>` : ''}</span>
-                  <span class="destination-numbers">
-                    ${
-                      Number.isFinite(alternative.valueUsd)
-                        ? `<span class="destination-value">${escapeHtml(formatMoneyCompact(alternative.valueUsd))}</span>`
-                        : ''
-                    }
-                    ${
-                      Number.isFinite(alternative.deltaVsCurrentUsd)
-                        ? `<span class="destination-delta" data-sign="${alternative.deltaVsCurrentUsd >= 0 ? 'positive' : 'negative'}">${escapeHtml(formatSignedMoney(alternative.deltaVsCurrentUsd))}</span>`
-                        : ''
-                    }
-                  </span>
-                </li>
-              `,
-            )
-            .join('')}
-        </ul>
-      </div>
-    `;
-  }
-  if (cargo.optionalityReason === 'closed') {
-    return '<p class="inline-note">Diversion window closed. The cargo remains available for its planned discharge.</p>';
-  }
-  return '';
-}
-
-function renderUnavailable(cargo) {
-  if (cargo.kind !== 'available' || cargo.price) return '';
-  return `<div class="unavailable" data-testid="price-unavailable"><p>${escapeHtml(priceMessage(cargo.priceReason))}</p></div>`;
-}
-
-function renderCargoDetails(cargo) {
-  const details = cargo.details;
-  if (!details) return '';
-  return `
-    <dl class="detail-grid">
-      <div><dt>Cargo</dt><dd>${escapeHtml(details.product)} · ${escapeHtml(formatNumber(details.volumeM3))} m³ · ${escapeHtml(formatEnergy(details.energyGJ))}</dd></div>
-      <div><dt>Load port</dt><dd>${escapeHtml(details.loadPortName)}</dd></div>
-      <div><dt>Loaded</dt><dd>${escapeHtml(formatUtc(details.loadedAtMs))}</dd></div>
-      <div><dt>${cargo.kind === 'locked' ? 'Locked discharge' : 'Planned discharge'}</dt><dd>${escapeHtml(details.destinationPortName)}</dd></div>
-    </dl>
-  `;
-}
-
-function renderCargoSection(cargo, snapshotTimeMs) {
-  const withTime = { ...cargo, snapshotTimeMs };
-  if (cargo.kind === 'none') {
-    return `
-      <section class="ship-section cargo-section" data-testid="cargo-section">
-        <div class="section-heading">
-          <h2>Cargo</h2>
-          ${cargoBadge(cargo)}
-        </div>
-        <div class="empty-cargo">
-          <p>No cargo is attached to this vessel.</p>
-        </div>
-      </section>
-    `;
-  }
-  if (cargo.kind === 'locked') {
-    return `
-      <section class="ship-section cargo-section" data-testid="cargo-section" data-cargo-kind="locked">
-        <div class="section-heading">
-          <h2>Cargo</h2>
-          ${cargoBadge(cargo)}
-        </div>
-        <p class="body-copy">${escapeHtml(cargo.note)}</p>
-        ${renderCargoDetails(cargo)}
-      </section>
-    `;
-  }
-  const optionalityOpen = cargo.optionalityReason === 'open';
-  return `
-    <section class="ship-section cargo-section" data-testid="cargo-section" data-cargo-kind="available">
+    <section class="ship-section cargo-section" data-key="cargo-section" data-testid="cargo-section" data-cargo-kind="${escapeHtml(cargo.kind)}">
       <div class="section-heading">
         <h2>Cargo</h2>
         ${cargoBadge(cargo)}
       </div>
-      <p class="body-copy">${escapeHtml(cargo.note)}</p>
-      ${renderMoney(cargo.price, optionalityOpen, cargo.details.destinationPort)}
-      ${renderUnavailable(cargo)}
-      ${renderOptionality(withTime)}
-      ${renderCargoDetails(cargo)}
+      ${renderCargoCommercial(cargo)}
     </section>
   `;
 }
@@ -311,7 +154,7 @@ function shipHeader(view, connection) {
   const vessel = view.vessel;
   const live = connection?.status === 'live';
   return `
-    <header class="ship-header">
+    <header class="ship-header" data-key="ship-header">
       <div class="eyebrow">Simulated vessel · IMO ${escapeHtml(vessel.imo)}</div>
       <h1>${escapeHtml(vessel.name)}</h1>
       <p class="ship-meta">${escapeHtml(vessel.flag)} · ${escapeHtml(vessel.vesselClass)} · ${escapeHtml(formatNumber(vessel.capacityM3))} m³</p>
@@ -319,6 +162,7 @@ function shipHeader(view, connection) {
       <div class="hero-status">
         ${statusBadge(vessel.navigation.status, vessel.navigationStatusLabel)}
         <span class="hero-destination">${vessel.navigation.status === 'underway' ? 'to' : 'next'} <strong>${escapeHtml(vessel.destinationName)}</strong></span>
+        ${live ? '' : '<span class="last-known">Last known</span>'}
       </div>
     </header>
   `;
@@ -328,7 +172,7 @@ function positionSection(view, snapshot, connection) {
   const vessel = view.vessel;
   const live = connection?.status === 'live';
   return `
-    <section class="ship-section">
+    <section class="ship-section" data-key="position-section">
       <div class="section-heading">
         <h2>Position &amp; status</h2>
         ${live ? '' : '<span class="last-known">Last known</span>'}
@@ -369,37 +213,40 @@ function positionSection(view, snapshot, connection) {
 }
 
 export function renderShipPanel(container, view, snapshot, connection) {
-  const scroll = container.scrollTop;
   if (!view) {
-    container.innerHTML = `
-      <a class="back-link" href="#/">← Fleet map</a>
-      <div class="empty-state">
-        <div class="eyebrow">Vessel not found</div>
-        <h1>This ship is not in the current feed.</h1>
-        <p class="body-copy">It may no longer be reported, or the link may name a vessel outside the simulated fleet.</p>
+    morphHtml(container, `
+      <div data-key="ship-not-found">
+        <a class="back-link" href="#/">← Fleet map</a>
+        <div class="empty-state">
+          <div class="eyebrow">Vessel not found</div>
+          <h1>This ship is not in the current feed.</h1>
+          <p class="body-copy">It may no longer be reported, or the link may name a vessel outside the simulated fleet.</p>
+        </div>
       </div>
-    `;
-    container.scrollTop = scroll;
+    `);
     return;
   }
-  container.innerHTML = `
-    <a class="back-link" href="#/">← Fleet map</a>
-    ${shipHeader(view, connection)}
-    ${positionSection(view, snapshot, connection)}
-    ${renderCanalAccess(view.vessel)}
-    ${renderCargoSection(view.cargo, snapshot.simTimeMs)}
-    <p class="panel-note">Positions, cargo records and prices are simulated. This page is a demonstration interface, not a navigation or trading system.</p>
-  `;
-  container.scrollTop = scroll;
+  morphHtml(container, `
+    <div data-key="ship-${escapeHtml(view.vessel.id)}">
+      <a class="back-link" href="#/">← Fleet map</a>
+      ${shipHeader(view, connection)}
+      ${renderCargoSection(view.cargo)}
+      ${positionSection(view, snapshot, connection)}
+      ${renderCanalAccess(view.vessel)}
+      <p class="panel-note">Positions, cargo records and prices are simulated. This page is a demonstration interface, not a navigation or execution system.</p>
+    </div>
+  `);
 }
 
 export function renderShipLoading(container) {
-  container.innerHTML = `
-    <a class="back-link" href="#/">← Fleet map</a>
-    <div class="empty-state">
-      <div class="eyebrow">Waiting for feed</div>
-      <h1>Loading vessel…</h1>
-      <p class="body-copy">The ship page will appear with the first complete fleet snapshot.</p>
+  morphHtml(container, `
+    <div data-key="ship-loading">
+      <a class="back-link" href="#/">← Fleet map</a>
+      <div class="empty-state">
+        <div class="eyebrow">Waiting for feed</div>
+        <h1>Loading vessel…</h1>
+        <p class="body-copy">The ship page will appear with the first complete fleet snapshot.</p>
+      </div>
     </div>
-  `;
+  `);
 }

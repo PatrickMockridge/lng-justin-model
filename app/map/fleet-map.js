@@ -131,8 +131,10 @@ export async function createFleetMap(container, { onSelectShip }) {
   let fittedShipId = null;
 
   function getShipMarker(ship) {
-    let marker = shipMarkers.get(ship.id);
-    if (marker) return marker;
+    let entry = shipMarkers.get(ship.id);
+    if (entry) return entry;
+    const root = document.createElement('div');
+    root.className = 'ship-marker-root';
     const element = document.createElement('button');
     element.type = 'button';
     element.className = 'ship-marker';
@@ -143,21 +145,23 @@ export async function createFleetMap(container, { onSelectShip }) {
       event.stopPropagation();
       onSelectShip(ship.id);
     });
-    marker = new maplibregl.Marker({ element, anchor: 'center' })
+    root.appendChild(element);
+    const marker = new maplibregl.Marker({ element: root, anchor: 'center' })
       .setLngLat(ship.coordinates)
       .addTo(map);
-    shipMarkers.set(ship.id, marker);
-    return marker;
+    entry = { marker, root, element };
+    shipMarkers.set(ship.id, entry);
+    return entry;
   }
 
   function updateShipMarkers(ships, selectedShipId) {
     const seen = new Set();
     for (const ship of ships) {
       seen.add(ship.id);
-      const marker = getShipMarker(ship);
-      const element = marker.getElement();
+      const { marker, root, element } = getShipMarker(ship);
       marker.setLngLat(ship.coordinates);
       const selected = ship.id === selectedShipId;
+      root.classList.toggle('is-selected-marker', selected);
       element.classList.toggle('is-selected', selected);
       element.dataset.status = ship.navigationStatus;
       element.dataset.cargo = ship.cargoStatus;
@@ -170,9 +174,9 @@ export async function createFleetMap(container, { onSelectShip }) {
       element.title = `${ship.name} · ${ship.navigationStatusLabel} · ${ship.cargoStatusLabel}`;
       element.querySelector('.ship-arrow').style.transform = `rotate(${ship.headingDeg}deg)`;
     }
-    for (const [id, marker] of shipMarkers) {
+    for (const [id, entry] of shipMarkers) {
       if (!seen.has(id)) {
-        marker.remove();
+        entry.marker.remove();
         shipMarkers.delete(id);
       }
     }
@@ -253,19 +257,22 @@ export async function createFleetMap(container, { onSelectShip }) {
     updatePortMarkers(ports);
   }
 
-  function fitShip(snapshot, shipId) {
+  function fitShip(snapshot, shipId, live) {
     if (!snapshot || !shipId) return;
     const vessel = snapshot.vessels.find((candidate) => candidate.id === shipId);
     if (!vessel) return;
     const lines = [vessel.track ?? [], vessel.route?.coordinates ?? []];
     const cargo = vessel.cargoId ? snapshot.cargos[vessel.cargoId] : null;
-    if (cargo?.status === 'available' && cargo.optionality?.open) {
+    if (live && cargo?.status === 'available' && cargo.optionality?.open) {
       for (const alternative of cargo.optionality.alternatives) {
         lines.push(alternative.coordinates);
       }
     }
     lines.push([vessel.position.coordinates]);
-    const [minLon, minLat, maxLon, maxLat] = boundsOf(lines);
+    const [minLon, minLat, maxLon, maxLat] = boundsOf(
+      lines,
+      vessel.position.coordinates[0],
+    );
     if (![minLon, minLat, maxLon, maxLat].every(Number.isFinite)) return;
     map.fitBounds(
       [
@@ -284,7 +291,7 @@ export async function createFleetMap(container, { onSelectShip }) {
       updateShipMarkers(ships, selectedShipId);
       updateRoutes(snapshot, selectedShipId, live);
       if (fit && selectedShipId && fittedShipId !== selectedShipId) {
-        fitShip(snapshot, selectedShipId);
+        fitShip(snapshot, selectedShipId, live);
         fittedShipId = selectedShipId;
       }
       if (!selectedShipId) fittedShipId = null;

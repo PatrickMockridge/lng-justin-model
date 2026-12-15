@@ -2,9 +2,11 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
   buildCargoView,
+  cargoBoardView,
   filterFleet,
   fleetView,
   shipView,
+  sortCargoBoard,
 } from '../app/model/view.js';
 import { acceptFeedUpdate } from '../app/model/feed.js';
 import {
@@ -113,6 +115,55 @@ test('a cargo record is never invented for an empty hold', () => {
   assert.equal(view.cargo.price, null);
   assert.equal(view.cargo.optionality, null);
   assert.equal(view.cargo.details, null);
+});
+
+test('the cargo board contains available cargos and applies the same quote rules', () => {
+  const snapshot = makeSnapshot();
+  const live = liveConnection();
+  const rows = cargoBoardView(snapshot, live);
+  assert.equal(rows.length, 1);
+  assert.equal(rows[0].cargoId, 'cargo-1');
+  assert.equal(rows[0].price.unitPriceUsdPerGj, 12.4);
+  assert.equal(rows[0].diversionValueUsd, 2_000_000);
+  assert.ok(rows[0].quoteRemainingMs > 0);
+
+  const expired = cargoBoardView(
+    { ...snapshot, simTimeMs: cargoOf(snapshot).quote.expiresAtMs },
+    live,
+  );
+  assert.equal(expired[0].price, null);
+  assert.equal(expired[0].priceReason, 'expired');
+  assert.equal(expired[0].diversionValueUsd, null);
+
+  const stale = cargoBoardView(snapshot, staleConnection());
+  assert.equal(stale[0].price, null);
+  assert.equal(stale[0].lastKnown, true);
+
+  const locked = makeSnapshot({ cargo: makeCargo({ status: 'locked' }) });
+  assert.deepEqual(cargoBoardView(locked, live), []);
+});
+
+test('cargo board sorting uses supplied values and puts missing amounts last', () => {
+  const snapshot = makeSnapshot();
+  const low = cargoBoardView(snapshot, liveConnection())[0];
+  const high = {
+    ...low,
+    cargoId: 'cargo-2',
+    vesselName: 'Second Carrier',
+    price: { ...low.price, cargoValueUsd: 60_000_000 },
+  };
+  const missing = {
+    ...low,
+    cargoId: 'cargo-3',
+    vesselName: 'Third Carrier',
+    price: null,
+    diversionValueUsd: null,
+  };
+  const byValue = sortCargoBoard([missing, low, high], { sort: 'value' });
+  assert.deepEqual(
+    byValue.map((row) => row.cargoId),
+    ['cargo-2', 'cargo-1', 'cargo-3'],
+  );
 });
 
 test('an older snapshot is ignored and a repeated one only changes connection', () => {

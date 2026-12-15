@@ -29,15 +29,24 @@ export function alternativesFeature(alternatives) {
   );
 }
 
-export function boundsOf(lines) {
+function unwrapLongitude(lon, referenceLon) {
+  let delta = lon - referenceLon;
+  while (delta > 180) delta -= 360;
+  while (delta < -180) delta += 360;
+  return referenceLon + delta;
+}
+
+export function boundsOf(lines, referenceLon = null) {
   let minLon = Infinity;
   let minLat = Infinity;
   let maxLon = -Infinity;
   let maxLat = -Infinity;
   for (const line of lines) {
     for (const [lon, lat] of line) {
-      minLon = Math.min(minLon, lon);
-      maxLon = Math.max(maxLon, lon);
+      const x =
+        referenceLon == null ? lon : unwrapLongitude(lon, referenceLon);
+      minLon = Math.min(minLon, x);
+      maxLon = Math.max(maxLon, x);
       minLat = Math.min(minLat, lat);
       maxLat = Math.max(maxLat, lat);
     }

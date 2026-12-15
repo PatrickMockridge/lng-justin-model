@@ -1,0 +1,64 @@
+# AGENTS.md
+
+Instructions for anyone changing this repository, human or agent. Read the specifications below
+before editing the areas they cover.
+
+## Specifications
+
+These files are normative. If code and a specification disagree, either the code is wrong or the
+specification is stale; resolve the disagreement and update both in the same change.
+
+| Specification | Covers |
+| --- | --- |
+| [`docs/ui-specification.md`](docs/ui-specification.md) | Map anchoring, the LNG cargo-trading workspace, live DOM stability and the UI change gate. Read this before any change under `app/`, `tests/browser/` or browser styling. |
+| [`docs/fleet-ui-contract.md`](docs/fleet-ui-contract.md) | Observable UI clauses, ownership of feed data and presentation, and the clause-to-test traceability table. |
+| [`docs/canals.md`](docs/canals.md) | Suez and Panama rule snapshots, vessel limits, canal geometry and routing. Read before changing canal data, rules or routes. |
+| [`docs/model.md`](docs/model.md) | The Rust valuation model, its state and assumptions. |
+| [`docs/provenance.md`](docs/provenance.md) | The basis of simulated inputs, market data and bundled geography. |
+
+## UI non-negotiables
+
+- Map markers are positioned by the map library. Never style the marker root's `position`,
+  insets, `transform` or transition. Put visual content in a child and test rendered map pixels
+  through zoom, pan and resize.
+- The trading information is the product. A change must not hide available cargo economics behind
+  an operations screen. The cargo market, inspector and ship page share one quote-validation path.
+- Never display a price or amount for locked, missing, expired, superseded or stale data.
+- Never invent bids, asks, orders, execution, profit or an option premium. Name supplied values for
+  what they are.
+- A feed tick must not replace live panels wholesale or reset open disclosures, focus, selection
+  or scroll.
+- A reported visual or interaction defect is fixed with a regression test that fails without the
+  fix. Data-attribute checks are not evidence of rendered map position.
+
+## Verification
+
+Run the gate appropriate to the change. A UI change is not complete until this passes:
+
+```sh
+npm ci
+npx playwright install --with-deps chromium
+npm run verify:ui
+```
+
+`verify:ui` runs the contract check, Node tests, static build and Playwright suite.
+
+Also run the relevant checks when touching these areas:
+
+- Contract or traceability: `npm run check:state`.
+- Route or canal geometry: `node tools/routes/route_geometry.mjs` and `npm run test:unit`.
+- Rust core or bindings: `cargo test --workspace` and the Python binding tests.
+- Python analysis: `python -m unittest discover -s bindings/python/tests -v`.
+
+Add a clause and test evidence to `docs/fleet-ui-contract.md` whenever observable UI behaviour
+changes. Do not delete or weaken a failing test to make a change pass.
+
+## Working rules
+
+- Keep changes on the current branch unless the user asks for a branch.
+- Do not commit or push unless the user asks.
+- If committing, use `patrickmockridge <patrickmockridge@gmail.com>`.
+- The repository is public and licensed AGPL-3.0-only.
+- Vessel, cargo, market and route feeds are simulated. Do not add production feed integrations
+  unless asked.
+- Do not change route geometry, canal rules or the Rust core for a UI-only change.

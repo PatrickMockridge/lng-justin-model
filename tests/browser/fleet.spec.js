@@ -6,6 +6,7 @@ import {
   makeCargo,
   makeSnapshot,
   makeVessel,
+  ports,
 } from '../fixtures.mjs';
 
 const BASE = 'http://127.0.0.1:4173/lng-justin-model/';
@@ -86,6 +87,44 @@ async function openWith(page, snapshot, hash = '') {
   await emit(page, snapshot);
 }
 
+async function showFleetTab(page) {
+  await page.locator('#tab-fleet').click();
+  await expect(page.locator('#tab-fleet')).toHaveAttribute('aria-selected', 'true');
+}
+
+async function assertShipMarkersPinned(page, label) {
+  const markers = await page.evaluate(() => {
+    const mapRect = document.getElementById('map').getBoundingClientRect();
+    return [...document.querySelectorAll('.maplibregl-marker')]
+      .filter((root) => root.querySelector('.ship-marker'))
+      .map((root) => {
+        const style = getComputedStyle(root);
+        const matrix = new DOMMatrixReadOnly(style.transform);
+        const rect = root.getBoundingClientRect();
+        return {
+          id: root.querySelector('.ship-marker').dataset.shipId,
+          position: style.position,
+          actualX: rect.left + rect.width / 2,
+          actualY: rect.top + rect.height / 2,
+          expectedX: mapRect.left + matrix.m41 + rect.width / 2,
+          expectedY: mapRect.top + matrix.m42 + rect.height / 2,
+        };
+      });
+  });
+  expect(markers.length, `${label}: ship markers present`).toBeGreaterThan(0);
+  for (const marker of markers) {
+    expect(marker.position, `${label}: ${marker.id} positioned by MapLibre`).toBe('absolute');
+    expect(
+      Math.abs(marker.actualX - marker.expectedX),
+      `${label}: ${marker.id} x offset`,
+    ).toBeLessThan(1.5);
+    expect(
+      Math.abs(marker.actualY - marker.expectedY),
+      `${label}: ${marker.id} y offset`,
+    ).toBeLessThan(1.5);
+  }
+}
+
 function withTwoShips() {
   const snapshot = makeSnapshot({ cargo: makeCargo({ status: 'locked' }) });
   const empty = makeVessel({
@@ -99,10 +138,41 @@ function withTwoShips() {
   return snapshot;
 }
 
+function withTwoAvailableCargos() {
+  const snapshot = makeSnapshot();
+  const secondCargo = makeCargo({
+    id: 'cargo-2',
+    vesselId: 'ship-2',
+  });
+  secondCargo.quote = {
+    ...secondCargo.quote,
+    id: 'quote-2',
+    cargoId: 'cargo-2',
+    unitPriceUsdPerGj: 14.2,
+    cargoValueUsd: 50_000_000,
+    optionValueUsd: 3_000_000,
+    destinations: [
+      { portId: 'dest', valueUsd: 50_000_000, deltaVsCurrentUsd: 0 },
+      { portId: 'alt', valueUsd: 53_000_000, deltaVsCurrentUsd: 3_000_000 },
+    ],
+  };
+  const second = makeVessel({
+    id: 'ship-2',
+    name: 'Second Carrier',
+    imo: '9700998',
+    cargoId: 'cargo-2',
+    position: { coordinates: [52, 24], headingDeg: 45, speedKnots: 15, observedAtMs: T0 },
+  });
+  snapshot.vessels.push(second);
+  snapshot.cargos['cargo-2'] = secondCargo;
+  return snapshot;
+}
+
 test('fleet updates without reload and ship links survive reload', async ({ page }) => {
   const errors = trackErrors(page);
   const first = makeSnapshot({ sequence: 1 });
   await openWith(page, first);
+  await showFleetTab(page);
   await expect(page.locator('.ship-row')).toHaveCount(1);
   await expect(page.locator('.ship-row')).toContainText('Destination Port');
 
@@ -147,7 +217,7 @@ test('available cargo shows current pricing and open optionality', async ({ page
 
   const economics = page.locator('[data-testid="economics"]');
   await expect(economics).toBeVisible();
-  await expect(economics).toContainText('Simulated pricing');
+  await expect(economics).toContainText('Indicative pricing');
   await expect(economics).toContainText('$43.0m');
   await expect(economics).toContainText('$2.0m');
   await expect(economics).toContainText('$12.40');
@@ -188,6 +258,9 @@ test('locking a cargo removes its price and optionality', async ({ page }) => {
 test('locked and empty cargo show no economics', async ({ page }) => {
   const errors = trackErrors(page);
   await openWith(page, withTwoShips());
+  await expect(page.locator('.cargo-row')).toHaveCount(0);
+  await expect(page.locator('#market-empty')).toBeVisible();
+  await showFleetTab(page);
   await expect(page.locator('.ship-row')).toHaveCount(2);
 
   await page.locator('.ship-row').filter({ hasText: 'Test Carrier' }).click();
@@ -263,6 +336,7 @@ test('an unknown ship link has an explicit not-found state', async ({ page }) =>
 test('fleet search and cargo filters hide non-matching vessels', async ({ page }) => {
   const errors = trackErrors(page);
   await openWith(page, withTwoShips());
+  await showFleetTab(page);
   await expect(page.locator('.ship-row')).toHaveCount(2);
 
   await page.locator('#fleet-search').fill('empty');
@@ -286,9 +360,10 @@ test('the built page makes no cross-origin requests and the worker feed moves', 
   const requests = [];
   page.on('request', (request) => requests.push(request.url()));
   await page.goto(BASE);
-  await expect(page.locator('.ship-row')).toHaveCount(26, { timeout: 30_000 });
-  await expect(page.locator('.ship-marker')).toHaveCount(26);
+  await expect(page.locator('.ship-marker')).toHaveCount(26, { timeout: 30_000 });
   await expect(page.locator('.canal-label')).toHaveCount(2);
+  await showFleetTab(page);
+  await expect(page.locator('.ship-row')).toHaveCount(26);
   await expect(page.locator('#feed-age')).toContainText('Updated');
 
   const before = await page.locator('#feed-clock').textContent();
@@ -327,6 +402,200 @@ test('canal access shows the limiting dimension and the chosen route', async ({ 
   expect(errors).toEqual([]);
 });
 
+test('ship markers stay pinned through zoom, pan and viewport resize', async ({ page }) => {
+  const errors = trackErrors(page);
+  await openWith(page, withTwoShips());
+  await expect(page.locator('.ship-marker')).toHaveCount(2);
+  await assertShipMarkersPinned(page, 'initial');
+
+  await page.locator('.maplibregl-ctrl-zoom-in').click();
+  await page.waitForTimeout(600);
+  await assertShipMarkersPinned(page, 'zoomed in');
+
+  const mapBox = await page.locator('#map').boundingBox();
+  await page.mouse.move(mapBox.x + mapBox.width / 2, mapBox.y + mapBox.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(
+    mapBox.x + mapBox.width / 2 + 140,
+    mapBox.y + mapBox.height / 2 + 70,
+    { steps: 8 },
+  );
+  await page.mouse.up();
+  await page.waitForTimeout(500);
+  await assertShipMarkersPinned(page, 'panned');
+
+  await page.setViewportSize({ width: 1000, height: 680 });
+  await page.waitForTimeout(500);
+  await assertShipMarkersPinned(page, 'resized');
+
+  await page.locator('.maplibregl-ctrl-zoom-out').click();
+  await page.waitForTimeout(600);
+  await assertShipMarkersPinned(page, 'zoomed out');
+  expect(errors).toEqual([]);
+});
+
+test('a trans-Pacific route fits its true span rather than the whole world', async ({ page }) => {
+  const errors = trackErrors(page);
+  const datelinePorts = {
+    ...ports,
+    origin: { ...ports.origin, coordinates: [170, 10] },
+    dest: { ...ports.dest, coordinates: [-170, 10] },
+  };
+  const cargo = makeCargo({
+    status: 'locked',
+    loadPort: 'origin',
+    destinationPort: 'dest',
+    optionality: null,
+    quote: null,
+  });
+  const vessel = makeVessel({
+    cargoId: 'cargo-1',
+    position: {
+      coordinates: [175, 10],
+      headingDeg: 90,
+      speedKnots: 15,
+      observedAtMs: T0,
+    },
+    navigation: { status: 'underway', destinationPort: 'dest', etaMs: T0 + 7_200_000 },
+    route: {
+      destinationPort: 'dest',
+      coordinates: [[170, 10], [179, 10], [-179, 10], [-170, 10]],
+      distanceKm: 2_100,
+      durationHours: 72,
+      etaMs: T0 + 7_200_000,
+      canals: [],
+      canalSegments: [],
+      denied: [],
+    },
+    track: [[170, 10], [175, 10]],
+  });
+  const snapshot = makeSnapshot({ vessel, cargo });
+  snapshot.ports = datelinePorts;
+  await openWith(page, snapshot, '#/ships/ship-1');
+  await expect(page.locator('.port-dot')).toHaveCount(2);
+  await page.waitForTimeout(500);
+  const spread = await page.locator('.port-dot').evaluateAll((dots) =>
+    dots.map((dot) => {
+      const rect = dot.getBoundingClientRect();
+      return rect.left + rect.width / 2;
+    }),
+  );
+  expect(Math.abs(spread[1] - spread[0])).toBeGreaterThan(120);
+  expect(errors).toEqual([]);
+});
+
+test('cargo market shows validated opportunities and selects one without leaving the board', async ({
+  page,
+}) => {
+  const errors = trackErrors(page);
+  await openWith(page, makeSnapshot());
+  const row = page.locator('.cargo-row');
+  await expect(row).toHaveCount(1);
+  await expect(row).toContainText('Test Carrier');
+  await expect(row).toContainText('$12.40');
+  await expect(row).toContainText('$43.0m');
+  await expect(row).toContainText('$2.0m');
+  await expect(page.locator('#market-count')).toContainText('1 available cargo');
+
+  await row.click();
+  await expect(page).not.toHaveURL(/#\/ships\//);
+  await expect(page.locator('#inspector-panel')).toBeVisible();
+  const inspector = page.locator('[data-testid="cargo-inspector"]');
+  await expect(inspector).toContainText('Indicative pricing');
+  await expect(inspector).toContainText('$12.40');
+  await expect(inspector).toContainText('Destination Port');
+  await expect(row).toHaveAttribute('aria-pressed', 'true');
+  await expect(page.locator('.ship-marker.is-selected')).toHaveCount(1);
+
+  await page.locator('#inspector-close').click();
+  await expect(page.locator('#inspector-panel')).toBeHidden();
+  await expect(row).toHaveAttribute('aria-pressed', 'false');
+  expect(errors).toEqual([]);
+});
+
+test('cargo market sorts and searches supplied values', async ({ page }) => {
+  const errors = trackErrors(page);
+  await openWith(page, withTwoAvailableCargos());
+  await expect(page.locator('.cargo-row')).toHaveCount(2);
+  await page.locator('#market-sort').selectOption('value');
+  await expect(page.locator('.cargo-row').first()).toContainText('Second Carrier');
+  await expect(page.locator('.cargo-row').first()).toContainText('$50.0m');
+
+  await page.locator('#market-search').fill('Test Carrier');
+  await expect(page.locator('.cargo-row')).toHaveCount(1);
+  await expect(page.locator('.cargo-row')).toContainText('Test Carrier');
+  expect(errors).toEqual([]);
+});
+
+test('an expired quote removes amounts from the board and open inspector', async ({ page }) => {
+  const errors = trackErrors(page);
+  const snapshot = makeSnapshot({ sequence: 1 });
+  await openWith(page, snapshot);
+  await page.locator('.cargo-row').click();
+  await expect(page.locator('#inspector-panel [data-testid="economics"]')).toBeVisible();
+
+  const expired = structuredClone(snapshot);
+  expired.id = 'test-2';
+  expired.sequence = 2;
+  expired.simTimeMs = T0 + 300_000;
+  await emit(page, expired);
+
+  const row = page.locator('.cargo-row');
+  await expect(row).toHaveAttribute('data-price-state', 'expired');
+  await expect(row).toContainText('No live price');
+  await expect(row).toContainText('Quote expired');
+  await expect(row).not.toContainText('$12.40');
+  await expect(page.locator('#inspector-panel [data-testid="economics"]')).toHaveCount(0);
+  await expect(page.locator('#inspector-panel')).not.toContainText('$43.0m');
+  await expect(page.locator('#inspector-panel')).toContainText('expired');
+  expect(errors).toEqual([]);
+});
+
+test('a stale feed masks board and inspector amounts as last known', async ({ page }) => {
+  const errors = trackErrors(page);
+  const snapshot = makeSnapshot({ sequence: 1 });
+  await openWith(page, snapshot);
+  await page.locator('.cargo-row').click();
+  await emit(page, snapshot, 'stale');
+
+  const row = page.locator('.cargo-row');
+  await expect(row).toHaveAttribute('data-last-known', 'true');
+  await expect(row).toContainText('Feed not live');
+  await expect(row).not.toContainText('$12.40');
+  await expect(page.locator('#inspector-panel [data-testid="economics"]')).toHaveCount(0);
+  await expect(page.locator('#inspector-panel')).toContainText('last accepted snapshot');
+  await expect(page.locator('#inspector-panel')).not.toContainText('$43.0m');
+  expect(errors).toEqual([]);
+});
+
+test('a snapshot tick keeps an open disclosure and keyboard focus stable', async ({ page }) => {
+  const errors = trackErrors(page);
+  const snapshot = makeSnapshot({ sequence: 1 });
+  await openWith(page, snapshot, '#/ships/ship-1');
+  const details = page.locator('[data-testid="canal-access"] details').first();
+  await details.locator('summary').click();
+  await expect(details).toHaveAttribute('open', '');
+  await details.locator('summary').focus();
+  const before = await page.evaluate(() => ({
+    tag: document.activeElement?.tagName,
+    open: document.activeElement?.closest('details')?.open,
+  }));
+
+  const moved = structuredClone(snapshot);
+  moved.id = 'test-2';
+  moved.sequence = 2;
+  moved.simTimeMs = T0 + 60_000;
+  await emit(page, moved);
+
+  await expect(details).toHaveAttribute('open', '');
+  const after = await page.evaluate(() => ({
+    tag: document.activeElement?.tagName,
+    open: document.activeElement?.closest('details')?.open,
+  }));
+  expect(after).toEqual(before);
+  expect(errors).toEqual([]);
+});
+
 test.describe('mobile dark layout', () => {
   test.use({
     viewport: { width: 390, height: 844 },
@@ -343,6 +612,18 @@ test.describe('mobile dark layout', () => {
     );
     expect(overflow).toBe(false);
     await expect(page.locator('[data-testid="economics"]')).toBeVisible();
+    expect(errors).toEqual([]);
+  });
+
+  test('the cargo market and inspector have no horizontal overflow', async ({ page }) => {
+    const errors = trackErrors(page);
+    await openWith(page, makeSnapshot());
+    await page.locator('.cargo-row').click();
+    await expect(page.locator('#inspector-panel')).toBeVisible();
+    const overflow = await page.evaluate(
+      () => document.documentElement.scrollWidth > document.documentElement.clientWidth,
+    );
+    expect(overflow).toBe(false);
     expect(errors).toEqual([]);
   });
 });

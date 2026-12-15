@@ -39,59 +39,115 @@
 
       <main class="workspace" id="workspace" data-view="fleet">
         <aside class="side-panel" id="side-panel">
-          <section class="panel-view fleet-panel" id="fleet-panel" aria-labelledby="fleet-heading">
+          <section class="panel-view fleet-panel" id="fleet-panel" aria-labelledby="workspace-heading">
             <div class="panel-intro">
-              <p class="eyebrow">Simulated fleet</p>
-              <h1 id="fleet-heading">LNG carriers at sea</h1>
-              <p class="panel-lede">
-                Positions, next ports and cargo state update as the fleet moves. Open a ship for
-                cargo pricing and optionality.
+              <p class="eyebrow" id="workspace-eyebrow">Simulated cargo book</p>
+              <h1 id="workspace-heading">LNG cargo market</h1>
+              <p class="panel-lede" id="workspace-lede">
+                Compare indicative prices, diversion value and deadlines across available cargos.
+                Select a cargo to see its route and terms.
               </p>
             </div>
 
-            <div class="filters" aria-label="Fleet filters">
-              <label class="search-field">
-                <span class="sr-only">Search by name, IMO or flag</span>
-                <span class="search-icon" aria-hidden="true"></span>
-                <input
-                  id="fleet-search"
-                  type="search"
-                  placeholder="Search name, IMO or flag"
-                  autocomplete="off"
-                />
-              </label>
-              <div class="filter-row">
-                <label>
-                  <span>Status</span>
-                  <select id="filter-status">
-                    <option value="all">Any status</option>
-                    <option value="underway">Under way</option>
-                    <option value="loading">Loading</option>
-                    <option value="discharging">Discharging</option>
-                    <option value="moored">Moored</option>
-                  </select>
+            <div class="panel-tabs" role="tablist" aria-label="Fleet workspace">
+              <button
+                type="button"
+                role="tab"
+                id="tab-market"
+                aria-selected="true"
+                aria-controls="market-panel"
+                data-tab="market"
+              >Cargo market</button>
+              <button
+                type="button"
+                role="tab"
+                id="tab-fleet"
+                aria-selected="false"
+                aria-controls="fleet-tab-panel"
+                data-tab="fleet"
+              >Fleet</button>
+            </div>
+
+            <div id="market-panel" role="tabpanel" aria-labelledby="tab-market">
+              <div class="filters" aria-label="Cargo market filters">
+                <label class="search-field">
+                  <span class="sr-only">Search by vessel, port, IMO or canal</span>
+                  <span class="search-icon" aria-hidden="true"></span>
+                  <input
+                    id="market-search"
+                    type="search"
+                    placeholder="Search vessel, port, IMO or canal"
+                    autocomplete="off"
+                  />
                 </label>
-                <label>
-                  <span>Cargo</span>
-                  <select id="filter-cargo">
-                    <option value="all">Any cargo</option>
-                    <option value="available">Available</option>
-                    <option value="locked">Locked</option>
-                    <option value="none">No cargo</option>
+                <label class="sort-field">
+                  <span>Sort</span>
+                  <select id="market-sort">
+                    <option value="window">Diversion closing first</option>
+                    <option value="value">Indicative cargo value</option>
+                    <option value="diversion">Diversion value</option>
+                    <option value="price">Indicative unit price</option>
+                    <option value="vessel">Vessel name</option>
                   </select>
                 </label>
               </div>
+
+              <div class="list-heading">
+                <span id="market-count">Waiting for fleet snapshot</span>
+                <span class="muted">Live quotes only</span>
+              </div>
+
+              <div class="cargo-board" id="cargo-board" aria-live="off"></div>
+              <p class="fleet-empty" id="market-empty" hidden>
+                No available cargo matches those filters.
+              </p>
             </div>
 
-            <div class="list-heading">
-              <span id="fleet-count">Waiting for fleet snapshot</span>
-              <span class="muted">No prices in list</span>
-            </div>
+            <div id="fleet-tab-panel" role="tabpanel" aria-labelledby="tab-fleet" hidden>
+              <div class="filters" aria-label="Fleet filters">
+                <label class="search-field">
+                  <span class="sr-only">Search by name, IMO or flag</span>
+                  <span class="search-icon" aria-hidden="true"></span>
+                  <input
+                    id="fleet-search"
+                    type="search"
+                    placeholder="Search name, IMO or flag"
+                    autocomplete="off"
+                  />
+                </label>
+                <div class="filter-row">
+                  <label>
+                    <span>Status</span>
+                    <select id="filter-status">
+                      <option value="all">Any status</option>
+                      <option value="underway">Under way</option>
+                      <option value="loading">Loading</option>
+                      <option value="discharging">Discharging</option>
+                      <option value="moored">Moored</option>
+                    </select>
+                  </label>
+                  <label>
+                    <span>Cargo</span>
+                    <select id="filter-cargo">
+                      <option value="all">Any cargo</option>
+                      <option value="available">Available</option>
+                      <option value="locked">Locked</option>
+                      <option value="none">No cargo</option>
+                    </select>
+                  </label>
+                </div>
+              </div>
 
-            <div class="fleet-list" id="fleet-list" aria-live="off"></div>
-            <p class="fleet-empty" id="fleet-empty" hidden>
-              No vessels match those filters.
-            </p>
+              <div class="list-heading">
+                <span id="fleet-count">Waiting for fleet snapshot</span>
+                <span class="muted">Operational view</span>
+              </div>
+
+              <div class="fleet-list" id="fleet-list" aria-live="off"></div>
+              <p class="fleet-empty" id="fleet-empty" hidden>
+                No vessels match those filters.
+              </p>
+            </div>
 
             <footer class="panel-footer">
               <span>All vessel, cargo and price data are simulated.</span>
@@ -112,10 +168,20 @@
             <span><i class="key-symbol" data-status="underway"></i>Under way</span>
             <span><i class="key-symbol" data-status="loading"></i>Loading</span>
             <span><i class="key-symbol" data-status="discharging"></i>Discharging</span>
+            <span><i class="key-symbol" data-status="moored"></i>Moored</span>
+            <span><i class="key-open-dot"></i>Available cargo</span>
             <span><i class="key-line projected"></i>Projected route</span>
             <span><i class="key-line alternative"></i>Optional route</span>
           </div>
         </section>
+
+        <aside class="inspector-panel" id="inspector-panel" aria-label="Cargo details" hidden>
+          <div class="inspector-heading">
+            <span class="eyebrow">Selected cargo</span>
+            <button type="button" class="inspector-close" id="inspector-close" aria-label="Close cargo details">Close</button>
+          </div>
+          <div id="inspector-content"></div>
+        </aside>
       </main>
     </div>
 

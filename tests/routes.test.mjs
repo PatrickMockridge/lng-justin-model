@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { lineFeature } from '../app/map/geometry.js';
+import { boundsOf, lineFeature } from '../app/map/geometry.js';
 import {
   canalGeometryProblems,
   createCorridorIndex,
@@ -95,6 +95,14 @@ test('map route lines split at the antimeridian instead of spanning the world', 
   assert.equal(features.length, 2);
   assert.deepEqual(features[0].geometry.coordinates, [[179, 10], [180, 10]]);
   assert.deepEqual(features[1].geometry.coordinates, [[-180, 10], [-179, 10]]);
+});
+
+test('a route across the antimeridian fits its true span around the vessel', () => {
+  const bounds = boundsOf(
+    [[[170, 10], [179, 12], [-179, 12], [-170, 10]]],
+    175,
+  );
+  assert.deepEqual(bounds, [170, 10, 190, 12]);
 });
 
 test('a sea edge cannot use a canal channel as an ordinary shortcut', () => {

@@ -60,11 +60,15 @@ function cargoDetails(cargo, snapshot) {
 }
 
 export function buildCargoView(cargo, snapshot, connection) {
+  const lastKnown = connection?.status !== CONNECTION.live;
   if (!cargo) {
     return {
       kind: 'none',
       statusLabel: 'No cargo',
-      note: 'No cargo record is attached to this vessel.',
+      lastKnown,
+      note: lastKnown
+        ? 'No cargo was attached to this vessel in the last accepted snapshot.'
+        : 'No cargo record is attached to this vessel.',
       price: null,
       priceReason: null,
       optionality: null,
@@ -77,8 +81,11 @@ export function buildCargoView(cargo, snapshot, connection) {
   if (cargo.status === CARGO_STATUS.locked) {
     return {
       kind: 'locked',
-      statusLabel: 'Locked',
-      note: `This cargo is locked to ${details.destinationPortName}. No optionality or live price is offered.`,
+      statusLabel: lastKnown ? 'Last known · locked' : 'Locked',
+      lastKnown,
+      note: lastKnown
+        ? `This cargo was locked to ${details.destinationPortName} in the last accepted snapshot. No optionality or live price is offered.`
+        : `This cargo is locked to ${details.destinationPortName}. No optionality or live price is offered.`,
       price: null,
       priceReason: 'locked',
       optionality: null,
@@ -100,6 +107,7 @@ export function buildCargoView(cargo, snapshot, connection) {
       junctionId: cargo.optionality.junctionId,
       junctionName: portName(snapshot, cargo.optionality.junctionId),
       closesAtMs: cargo.optionality.closesAtMs,
+      remainingMs: Math.max(0, cargo.optionality.closesAtMs - snapshot.simTimeMs),
       alternatives: cargo.optionality.alternatives.map((alternative) => {
         const value = destinationValues.get(alternative.portId);
         return {
@@ -120,11 +128,13 @@ export function buildCargoView(cargo, snapshot, connection) {
           quoteId: cargo.quote.id,
           issuedAtMs: cargo.quote.issuedAtMs,
           expiresAtMs: cargo.quote.expiresAtMs,
+          remainingMs: Math.max(0, cargo.quote.expiresAtMs - snapshot.simTimeMs),
           currency: cargo.quote.currency,
           unit: cargo.quote.unit,
           unitPriceUsdPerGj: cargo.quote.unitPriceUsdPerGj,
           cargoValueUsd: cargo.quote.cargoValueUsd,
           optionValueUsd: optionState === 'open' ? cargo.quote.optionValueUsd : null,
+          diversionValueUsd: optionState === 'open' ? cargo.quote.optionValueUsd : null,
           bestDestinationPort: cargo.quote.bestDestinationPort,
           bestDestinationName: portName(snapshot, cargo.quote.bestDestinationPort),
           destinations: cargo.quote.destinations.map((destination) => ({
@@ -138,8 +148,11 @@ export function buildCargoView(cargo, snapshot, connection) {
 
   return {
     kind: 'available',
-    statusLabel: 'Available',
-    note: 'Cargo is available and not locked.',
+    statusLabel: lastKnown ? 'Last known' : 'Available',
+    lastKnown,
+    note: lastKnown
+      ? 'Cargo state from the last accepted snapshot. Prices and diversion terms are withheld while the feed is not live.'
+      : 'Cargo is available and not locked.',
     price,
     priceReason: quoteState,
     optionality,
@@ -201,4 +214,93 @@ export function filterFleet(ships, { search = '', status = 'all', cargo = 'all' 
     if (!term) return true;
     return `${ship.name} ${ship.imo} ${ship.flag}`.toLowerCase().includes(term);
   });
+}
+
+export function cargoBoardView(snapshot, connection) {
+  const rows = [];
+  for (const vessel of snapshot.vessels) {
+    if (!vessel.cargoId) continue;
+    const cargo = snapshot.cargos[vessel.cargoId];
+    if (!cargo) continue;
+    const view = buildCargoView(cargo, snapshot, connection);
+    if (view.kind !== 'available') continue;
+    const price = view.price;
+    const diversionOpen = view.optionalityReason === 'open' && Boolean(view.optionality);
+    rows.push({
+      cargoId: cargo.id,
+      vesselId: vessel.id,
+      vesselName: vessel.name,
+      imo: vessel.imo,
+      loadPortName: view.details.loadPortName,
+      destinationPortName: view.details.destinationPortName,
+      energyGJ: cargo.energyGJ,
+      volumeM3: cargo.volumeM3,
+      statusLabel: view.statusLabel,
+      lastKnown: view.lastKnown,
+      price,
+      priceReason: view.priceReason,
+      optionalityOpen: diversionOpen,
+      optionalityReason: view.optionalityReason,
+      quoteRemainingMs: price?.remainingMs ?? null,
+      windowRemainingMs: diversionOpen ? view.optionality.remainingMs : null,
+      diversionValueUsd:
+        price && diversionOpen ? price.diversionValueUsd : null,
+      bestDestinationName: price?.bestDestinationName ?? null,
+      canals: (vessel.route?.canals ?? []).map((canal) => canal.name),
+    });
+  }
+  return rows;
+}
+
+function descending(value) {
+  return Number.isFinite(value) ? value : -Infinity;
+}
+
+function compareNames(a, b) {
+  return a.vesselName.localeCompare(b.vesselName) || a.cargoId.localeCompare(b.cargoId);
+}
+
+function byWindow(a, b) {
+  const aOpen = a.optionalityOpen && a.windowRemainingMs != null;
+  const bOpen = b.optionalityOpen && b.windowRemainingMs != null;
+  if (aOpen !== bOpen) return aOpen ? -1 : 1;
+  if (aOpen && bOpen && a.windowRemainingMs !== b.windowRemainingMs) {
+    return a.windowRemainingMs - b.windowRemainingMs;
+  }
+  return (
+    descending(b.price?.cargoValueUsd) - descending(a.price?.cargoValueUsd) ||
+    compareNames(a, b)
+  );
+}
+
+export function sortCargoBoard(rows, { search = '', sort = 'window' } = {}) {
+  const term = search.trim().toLowerCase();
+  const visible = rows.filter((row) => {
+    if (!term) return true;
+    return [
+      row.vesselName,
+      row.imo,
+      row.loadPortName,
+      row.destinationPortName,
+      row.bestDestinationName ?? '',
+      row.canals.join(' '),
+    ]
+      .join(' ')
+      .toLowerCase()
+      .includes(term);
+  });
+  const comparators = {
+    window: byWindow,
+    value: (a, b) =>
+      descending(b.price?.cargoValueUsd) - descending(a.price?.cargoValueUsd) ||
+      compareNames(a, b),
+    diversion: (a, b) =>
+      descending(b.diversionValueUsd) - descending(a.diversionValueUsd) ||
+      compareNames(a, b),
+    price: (a, b) =>
+      descending(b.price?.unitPriceUsdPerGj) -
+        descending(a.price?.unitPriceUsdPerGj) || compareNames(a, b),
+    vessel: compareNames,
+  };
+  return visible.sort(comparators[sort] ?? byWindow);
 }
