@@ -4,6 +4,8 @@
   "type": "module",
   "scripts": {
     "serve:dist": "node scripts/serve-dist.mjs",
+    "check:state": "node scripts/check-state-spec.mjs",
+    "test:state": "node --test tests/ui-state.test.mjs",
     "test:browser": "playwright test"
   },
   "devDependencies": {

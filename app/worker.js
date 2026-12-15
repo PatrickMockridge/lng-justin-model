@@ -1,10 +1,10 @@
 import init, { VoyageSession } from './pkg/justin.js';
+import { serialQueue } from './serial-queue.js';
 
 const started = init();
 let session = null;
 
-self.onmessage = async (event) => {
-  const { id, cmd, payload } = event.data;
+async function handle({ id, cmd, payload }) {
   try {
     await started;
     let result;
@@ -28,4 +28,10 @@ self.onmessage = async (event) => {
   } catch (error) {
     self.postMessage({ id, error: String(error?.message ?? error) });
   }
+}
+
+const enqueue = serialQueue(handle);
+
+self.onmessage = (event) => {
+  void enqueue(event.data);
 };

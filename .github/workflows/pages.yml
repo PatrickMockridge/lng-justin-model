@@ -54,6 +54,8 @@ jobs:
           node-version: 24
           cache: npm
       - run: npm ci
+      - run: npm run check:state
+      - run: npm run test:state
       - run: npx playwright install --with-deps chromium
       - run: ./scripts/build-app.sh
       - run: npx playwright test

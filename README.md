@@ -26,6 +26,7 @@ voyage lengths. It is not a calibrated trading or project-finance model.
 | `analysis/` | Python scripts that run cases through the core and report results. |
 | `cases/` | Versioned simulated cases. `demo.json` is the one the browser and the sweep use. |
 | `docs/model.md` | The model's definitions, assumptions and limits. |
+| `docs/state-management.md` | Who owns browser state, command and concurrency rules, and their tests. |
 | `docs/provenance.md` | The basis of the reference voyage inputs. |
 
 Physics and chemistry come from [Azoth](https://github.com/PatrickMockridge/Azoth),
@@ -124,11 +125,15 @@ cargo test --workspace
 
 ./scripts/build-app.sh
 npm ci
+npm run check:state
+npm run test:state
 npx playwright install chromium
 npx playwright test
 ```
 
-The Rust suite includes a regression test over `cases/demo.json`; the Python suite checks
+The state checks require every clause in `docs/state-management.md` to name an
+implementation symbol and a test that exist. The Rust suite includes a regression test over
+`cases/demo.json`; the Python suite checks
 the same reference results through the binding; the browser suite runs from `dist/` at the
 Pages subpath `/lng-justin-model/`. Pull requests run the Rust, Python and browser jobs.
 Pushes to `main` deploy the tested `dist/` artifact through GitHub Pages.

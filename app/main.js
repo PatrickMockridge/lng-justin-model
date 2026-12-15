@@ -1,4 +1,18 @@
 import { WORLD_PATH } from './world-path.js';
+import {
+  canAdvance,
+  canChoose,
+  canReplace,
+  canValue,
+  currentValuation as valuationOf,
+  mayAcceptResult,
+  recoveryAfterFailure,
+  replacementIntent,
+  shouldRunPlayback,
+  snapshotOf,
+  startDocument,
+  valuationStatus,
+} from './ui-state.js';
 
 const SVG_NS = 'http://www.w3.org/2000/svg';
 const MAP_W = 1000;
@@ -51,21 +65,32 @@ const VIEWS = {
 
 const state = {
   template: null,
-  controls: { spread: 3, probability: 50, fuel: 10 },
-  seed: 0,
+  intent: {
+    draft: { spread: 3, probability: 50, fuel: 10 },
+    seed: 0,
+    playing: false,
+    configuration: null,
+  },
   view: 'route',
-  snapshot: null,
-  busy: true,
-  playing: false,
-  timer: null,
   speed: 2,
   error: null,
-  runId: 0,
+  result: null,
+  voyageId: 0,
+  operation: null,
+  unconfirmed: false,
+  get snapshot() {
+    return snapshotOf(this);
+  },
+  get busy() {
+    return this.operation !== null;
+  },
 };
 
 let worker;
 let mapParts;
+let playbackTimer = null;
 let nextRequest = 1;
+let nextOperationId = 1;
 const pending = new Map();
 
 const $ = (id) => document.getElementById(id);
@@ -174,31 +199,43 @@ function sameAction(a, b) {
 }
 
 function currentValuation() {
-  return state.snapshot?.valuation ?? null;
+  return valuationOf(state.snapshot);
 }
 
 function currentOption() {
   return currentValuation()?.option ?? null;
 }
 
-function setBusy(busy, text = 'Valuing cargo…') {
-  state.busy = busy;
-  $('map-loading').hidden = !busy;
-  $('map-loading-text').textContent = text;
-  $('status').textContent = busy ? 'Valuing…' : '';
-  for (const id of ['spread', 'prob', 'fuel-price', 'speed']) {
-    const input = $(id);
-    if (input) input.disabled = busy;
+function clearPlaybackTimer() {
+  if (playbackTimer !== null) {
+    clearTimeout(playbackTimer);
+    playbackTimer = null;
   }
-  render();
 }
 
-function setError(error) {
-  state.error = String(error?.message ?? error);
-  state.busy = false;
-  $('map-loading').hidden = true;
-  $('status').textContent = '';
-  render();
+function operationText(operation) {
+  if (!operation) return '';
+  if (operation.kind === 'start') return 'Starting the voyage…';
+  if (operation.kind === 'value') return 'Valuing cargo…';
+  if (operation.kind === 'advance') return 'Advancing the voyage…';
+  if (operation.kind === 'choose') return 'Casting off…';
+  if (operation.kind === 'recover') return 'Reading the voyage back…';
+  return 'Working…';
+}
+
+function renderStatus() {
+  const operation = state.operation;
+  const loadingCase = state.template === null && operation === null && !state.error;
+  const loading = loadingCase || (operation !== null && state.snapshot === null);
+  $('map-loading').hidden = !loading;
+  $('map-loading-text').textContent = loadingCase
+    ? 'Loading the simulated voyage…'
+    : operationText(operation);
+  $('status').textContent = operation
+    ? operationText(operation)
+    : state.error
+      ? state.error
+      : '';
 }
 
 function command(cmd, payload) {
@@ -212,151 +249,259 @@ function command(cmd, payload) {
 
 function readControlsFromTemplate(template) {
   const controls = template.market_controls;
-  state.controls.spread = Math.min(
+  state.intent.draft.spread = Math.min(
     4,
     Math.max(0, Math.round(controls.spread_per_j * 1e9 * 4) / 4),
   );
-  state.controls.probability = Math.round((controls.probability_a_tight * 100) / 5) * 5;
-  state.controls.fuel = Math.round(controls.fuel_price_per_j * 1e9);
-  state.seed = template.seed ?? 0;
+  state.intent.draft.probability = Math.round((controls.probability_a_tight * 100) / 5) * 5;
+  state.intent.draft.fuel = Math.round(controls.fuel_price_per_j * 1e9);
+  state.intent.seed = template.seed ?? 0;
 
-  $('spread').value = String(state.controls.spread);
-  $('prob').value = String(state.controls.probability);
-  $('fuel-price').value = String(state.controls.fuel);
+  $('spread').value = String(state.intent.draft.spread);
+  $('prob').value = String(state.intent.draft.probability);
+  $('fuel-price').value = String(state.intent.draft.fuel);
   updateControlOutputs();
 }
 
 function updateControlOutputs() {
-  $('spread-out').textContent = `±$${state.controls.spread.toFixed(2)}/GJ`;
-  $('prob-out').textContent = `${state.controls.probability}%`;
-  $('fuel-out').textContent = `$${state.controls.fuel.toFixed(0)}/GJ`;
-  $('seed-out').textContent = `Seed ${state.seed}.`;
+  const draft = state.intent.draft;
+  $('spread-out').textContent = `±$${draft.spread.toFixed(2)}/GJ`;
+  $('prob-out').textContent = `${draft.probability}%`;
+  $('fuel-out').textContent = `$${draft.fuel.toFixed(0)}/GJ`;
+  $('seed-out').textContent = `Seed ${state.intent.seed}.`;
 }
 
-function startDocument() {
-  const document = structuredClone(state.template);
-  document.seed = state.seed;
-  document.market_controls.spread_per_j = state.controls.spread * 1e-9;
-  document.market_controls.probability_a_tight = state.controls.probability / 100;
-  document.market_controls.fuel_price_per_j = state.controls.fuel * 1e-9;
-  return document;
+function beginOperation(kind, keepError = false) {
+  const operation = {
+    id: nextOperationId,
+    voyageId: state.voyageId,
+    kind,
+  };
+  nextOperationId += 1;
+  state.operation = operation;
+  if (!keepError) state.error = null;
+  return operation;
 }
 
-function stopPlayback() {
-  state.playing = false;
-  if (state.timer !== null) {
-    clearTimeout(state.timer);
-    state.timer = null;
-  }
-}
-
-async function startNewVoyage() {
-  stopPlayback();
-  state.runId += 1;
-  const run = state.runId;
+function completeOperation(operation) {
+  if (!mayAcceptResult(state, operation)) return;
+  state.operation = null;
   state.error = null;
-  state.snapshot = null;
-  setBusy(true, 'Starting the voyage…');
-
-  try {
-    const started = await command('start', JSON.stringify(startDocument()));
-    if (run !== state.runId) return;
-    state.snapshot = started;
-    const valued = await command('value');
-    if (run !== state.runId) return;
-    state.snapshot = valued;
-    setBusy(false);
-    render();
-  } catch (error) {
-    if (run === state.runId) setError(error);
-  }
+  render();
+  pumpPlayback();
 }
 
-async function refreshValue() {
-  if (!state.snapshot) return;
-  stopPlayback();
-  const run = state.runId;
-  setBusy(true, 'Valuing cargo…');
-  try {
-    const valued = await command('value');
-    if (run !== state.runId) return;
-    state.snapshot = valued;
-    setBusy(false);
-    render();
-  } catch (error) {
-    if (run === state.runId) setError(error);
-  }
+function publish(operation, snapshot) {
+  if (!mayAcceptResult(state, operation)) return false;
+  state.result = {
+    voyageId: operation.voyageId,
+    configuration: state.intent.configuration,
+    snapshot,
+  };
+  return true;
 }
 
-async function chooseAction(action) {
-  if (state.busy || state.snapshot?.phase !== 'decision') return;
-  stopPlayback();
-  const run = state.runId;
-  setBusy(true, 'Casting off…');
-  try {
-    const chosen = await command('choose', { action });
-    if (run !== state.runId) return;
-    state.snapshot = chosen;
-    const valued = await command('value');
-    if (run !== state.runId) return;
-    state.snapshot = valued;
-    setBusy(false);
-    render();
-    startPlayback();
-  } catch (error) {
-    if (run === state.runId) setError(error);
-  }
+function messageOf(error) {
+  return String(error?.message ?? error);
 }
 
-async function advanceOnce() {
-  if (state.busy || state.snapshot?.phase !== 'sailing') return;
-  const run = state.runId;
-  try {
-    const snap = await command('advance', { ticks: 1 });
-    if (run !== state.runId) return;
-    state.snapshot = snap;
-    render();
-    if (snap.phase !== 'sailing') {
-      stopPlayback();
-      await refreshValue();
-    }
-  } catch (error) {
-    if (run === state.runId) setError(error);
-  }
+function failRead(operation, error) {
+  if (!mayAcceptResult(state, operation)) return;
+  state.operation = null;
+  state.error = messageOf(error);
+  render();
+  pumpPlayback();
 }
 
-async function playLoop() {
-  if (!state.playing || state.busy) return;
-  if (state.snapshot?.phase !== 'sailing') {
-    stopPlayback();
-    renderPlayback();
+async function recoverFromMutation(operation, error) {
+  state.unconfirmed = true;
+  state.error = messageOf(error);
+  const recovery = {
+    id: nextOperationId,
+    voyageId: state.voyageId,
+    kind: 'recover',
+  };
+  nextOperationId += 1;
+  state.operation = recovery;
+  render();
+
+  let snapshot;
+  try {
+    snapshot = await command('snapshot');
+  } catch (readError) {
+    if (!mayAcceptResult(state, recovery)) return;
+    state.operation = null;
+    state.error = messageOf(readError);
+    render();
     return;
   }
-  await advanceOnce();
-  if (!state.playing) return;
-  if (state.snapshot?.phase !== 'sailing') return;
-  const delay = Math.max(120, 900 / state.speed);
-  state.timer = setTimeout(playLoop, delay);
+  if (!publish(recovery, snapshot)) return;
+  state.unconfirmed = false;
+  state.operation = null;
+  state.error = `The last command failed (${messageOf(error)}); the voyage was read back from the core.`;
+  render();
+  pumpPlayback();
 }
 
-function startPlayback() {
-  if (state.busy || state.snapshot?.phase !== 'sailing') return;
-  if (state.playing) return;
-  state.playing = true;
-  renderPlayback();
-  playLoop();
+function failMutation(operation, effect, error) {
+  if (!mayAcceptResult(state, operation)) return;
+  if (recoveryAfterFailure(effect) === 'snapshot') {
+    void recoverFromMutation(operation, error);
+    return;
+  }
+  state.operation = null;
+  state.unconfirmed = true;
+  state.result = null;
+  state.error = messageOf(error);
+  render();
+}
+
+async function runStart(operation) {
+  let started;
+  try {
+    started = await command(
+      'start',
+      JSON.stringify(startDocument(state.template, state.intent.configuration)),
+    );
+  } catch (error) {
+    failMutation(operation, 'start', error);
+    return;
+  }
+  if (!publish(operation, started)) return;
+
+  let valued;
+  try {
+    valued = await command('value');
+  } catch (error) {
+    failRead(operation, error);
+    return;
+  }
+  if (!publish(operation, valued)) return;
+  completeOperation(operation);
+}
+
+async function runValue(operation) {
+  let valued;
+  try {
+    valued = await command('value');
+  } catch (error) {
+    failRead(operation, error);
+    return;
+  }
+  if (!publish(operation, valued)) return;
+  completeOperation(operation);
+}
+
+async function runAdvance(operation) {
+  let advanced;
+  try {
+    advanced = await command('advance', { ticks: 1 });
+  } catch (error) {
+    failMutation(operation, 'advance', error);
+    return;
+  }
+  if (!publish(operation, advanced)) return;
+  if (advanced.phase !== 'sailing') {
+    let valued;
+    try {
+      valued = await command('value');
+    } catch (error) {
+      failRead(operation, error);
+      return;
+    }
+    if (!publish(operation, valued)) return;
+  }
+  completeOperation(operation);
+}
+
+async function runChoose(operation, action) {
+  let chosen;
+  try {
+    chosen = await command('choose', { action });
+  } catch (error) {
+    failMutation(operation, 'choose', error);
+    return;
+  }
+  if (!publish(operation, chosen)) return;
+  let valued;
+  try {
+    valued = await command('value');
+  } catch (error) {
+    failRead(operation, error);
+    return;
+  }
+  if (!publish(operation, valued)) return;
+  completeOperation(operation);
+}
+
+function pumpPlayback(delay = null) {
+  if (playbackTimer !== null || !shouldRunPlayback(state)) return;
+  playbackTimer = setTimeout(() => {
+    playbackTimer = null;
+    if (!shouldRunPlayback(state)) {
+      renderPlayback();
+      return;
+    }
+    const operation = beginOperation('advance');
+    render();
+    void runAdvance(operation);
+  }, delay ?? Math.max(120, 900 / state.speed));
+}
+
+function replaceVoyage() {
+  if (!canReplace(state)) return;
+  clearPlaybackTimer();
+  state.intent = replacementIntent(state.intent);
+  state.voyageId += 1;
+  state.result = null;
+  state.unconfirmed = false;
+  state.error = null;
+  const operation = beginOperation('start');
+  render();
+  void runStart(operation);
+}
+
+function refreshValue() {
+  if (!canValue(state)) return;
+  clearPlaybackTimer();
+  state.intent.playing = false;
+  const operation = beginOperation('value');
+  render();
+  void runValue(operation);
+}
+
+function chooseAction(action) {
+  if (!canChoose(state)) return;
+  clearPlaybackTimer();
+  const operation = beginOperation('choose');
+  render();
+  void runChoose(operation, action);
+}
+
+function advanceOnce() {
+  if (!canAdvance(state)) return;
+  clearPlaybackTimer();
+  state.intent.playing = false;
+  const operation = beginOperation('advance');
+  render();
+  void runAdvance(operation);
 }
 
 function togglePlayback() {
-  if (state.playing) {
-    stopPlayback();
+  if (state.intent.playing) {
+    state.intent.playing = false;
+    clearPlaybackTimer();
     renderPlayback();
-  } else {
-    startPlayback();
+    return;
   }
+  if (!canAdvance(state)) return;
+  state.intent.playing = true;
+  renderPlayback();
+  pumpPlayback(0);
 }
 
 function render() {
+  renderStatus();
   renderState();
   renderPlayback();
   renderDecision();
@@ -371,10 +516,15 @@ function render() {
 
 function renderState() {
   const snap = state.snapshot;
+  const card = $('state-heading').closest('.state-card');
   if (!snap) {
-    $('state-sub').textContent = state.busy
-      ? 'Starting the model…'
-      : state.error || 'No voyage loaded.';
+    card.classList.remove('stale', 'pending');
+    $('state-sub').textContent =
+      state.template === null
+        ? 'Loading the simulated voyage…'
+        : state.unconfirmed
+          ? 'The last command failed; the voyage is unconfirmed.'
+          : state.error || (state.busy ? operationText(state.operation) : 'No voyage loaded.');
     for (const id of ['value', 'flex', 'bog', 'fuel']) $(id).textContent = '—';
     $('selected-line').textContent = state.error || '—';
     $('value-asof').textContent = '';
@@ -383,34 +533,45 @@ function renderState() {
     return;
   }
 
+  const status = valuationStatus(snap);
   const valuation = currentValuation();
   const option = valuation?.option ?? null;
-  const current = snap.valuation_is_current;
-  const stale = Boolean(valuation) && !current;
-  $('state-heading').closest('.state-card').classList.toggle('stale', stale);
+  const current = status === 'current';
+  const pending = state.operation !== null;
+  card.classList.toggle('stale', status === 'stale');
+  card.classList.toggle('pending', pending);
 
-  if (state.error) {
-    $('state-sub').textContent = 'The last command failed.';
-    $('selected-line').textContent = state.error;
-  } else if (snap.phase === 'decision') {
-    $('state-sub').textContent = snap.revealed
+  let phaseText;
+  if (snap.phase === 'decision') {
+    phaseText = snap.revealed
       ? `At the diversion point. The market has revealed ${scenarioName(snap.revealed.node)}.`
       : 'At Ras Laffan, before the spread is known.';
   } else if (snap.phase === 'sailing') {
-    $('state-sub').textContent = `Under way from ${placeName(snap.position.from)} to ${toLabel(snap.position.to)}.`;
+    phaseText = `Under way from ${placeName(snap.position.from)} to ${toLabel(snap.position.to)}.`;
   } else {
-    $('state-sub').textContent = `Delivered to ${placeName(snap.location)}.`;
+    phaseText = `Delivered to ${placeName(snap.location)}.`;
+  }
+  if (state.unconfirmed) {
+    $('state-sub').textContent = 'The last command failed; this state is unconfirmed.';
+  } else if (state.error) {
+    $('state-sub').textContent = state.error;
+  } else if (pending) {
+    $('state-sub').textContent = `${phaseText} ${operationText(state.operation)}`;
+  } else {
+    $('state-sub').textContent = phaseText;
   }
 
-  const cargoValue = option ? option.full : valuation?.boil_off?.current_value;
+  const cargoValue = current ? option?.full ?? valuation?.boil_off?.current_value : null;
   $('value').textContent = formatMoney(cargoValue);
-  $('value-note').textContent = valuation
-    ? stale
-      ? 'last valued before the cargo moved'
-      : snap.phase === 'delivered'
-        ? 'terminal sale at this hub'
-        : 'sail flexibly under the information available now'
-    : 'not yet valued';
+  $('value-note').textContent = current
+    ? snap.phase === 'delivered'
+      ? 'terminal sale at this hub'
+      : 'sail flexibly under the information available now'
+    : status === 'stale'
+      ? 'the position has moved; value it again'
+      : pending
+        ? 'valuing this position'
+        : 'not yet valued';
 
   $('flex-label').textContent = 'Option value';
   if (option) {
@@ -424,20 +585,24 @@ function renderState() {
     $('flex-note').textContent = 'the cargo is sold; no route choice remains';
   } else {
     $('flex').textContent = '—';
-    $('flex-note').textContent = 'value this position to compare';
+    $('flex-note').textContent = current ? 'no route choice remains' : 'value this position to compare';
   }
 
   const ledger = snap.ledger;
   $('bog').textContent = formatKmol(ledger?.bog_generated_moles ?? 0);
   $('fuel').textContent = formatGJ(ledger?.propulsion_energy_purchased_j ?? 0);
 
-  if (snap.phase === 'decision') {
+  if (state.unconfirmed) {
+    $('selected-line').textContent = 'Actions are unavailable until the voyage is read back.';
+  } else if (snap.phase === 'decision') {
     const selected = current ? valuation?.decision?.selected : null;
     $('selected-line').textContent = selected
       ? `Model recommends: sail to ${toLabel(selected.action.next_location)} · ${handlingLabel(selected.action.handling)}.`
       : current
         ? 'Choose the next voyage below.'
-        : 'Valuing the decision at this point…';
+        : pending
+          ? 'Valuing the decision at this point…'
+          : 'Use Value now to value this decision.';
   } else if (snap.phase === 'sailing') {
     const handling = snap.position.handling
       ? ` · ${handlingLabel(snap.position.handling)}`
@@ -447,20 +612,20 @@ function renderState() {
     $('selected-line').textContent = `Delivered to ${placeName(snap.delivery.hub)}. Sale value ${formatMoney(snap.delivery.sale_value)}.`;
   }
 
-  if (valuation) {
+  if (current && valuation) {
     const at = formatElapsed(valuation.elapsed_s);
     const info = valuation.revealed
       ? `${scenarioName(valuation.revealed.node)} is known`
       : 'before the spread is known';
-    $('value-asof').textContent = current
-      ? `Valued at ${at}, ${info}.`
-      : `Last valued at ${at}, ${info}. The ship and cargo have moved since; use Value now for this position.`;
+    $('value-asof').textContent = `Valued at ${at}, ${info}.`;
+  } else if (status === 'stale') {
+    $('value-asof').textContent = 'The ship and cargo have moved since the last valuation; use Value now for this position.';
   } else {
     $('value-asof').textContent = '';
   }
 
   if (snap.phase === 'decision' && snap.revealed === null) {
-    const selected = valuation?.decision?.selected;
+    const selected = current ? valuation?.decision?.selected : null;
     if (selected?.action.next_location === 'junction') {
       $('commit-note').textContent =
         'Sailing to the diversion point keeps the choice between hubs. Option value is the difference between that flexible plan and committing to the best single hub now.';
@@ -468,11 +633,14 @@ function renderState() {
       $('commit-note').textContent =
         'The model commits directly to a hub at the loading-port price. The later spread no longer changes this cargo.';
     } else {
-      $('commit-note').textContent = '';
+      $('commit-note').textContent = current
+        ? ''
+        : 'Value this decision to see whether committing to a hub or keeping both destinations open is worth more.';
     }
   } else if (snap.phase === 'decision') {
-    $('commit-note').textContent =
-      'The spread is now known. The choice of hub uses this branch; with no uncertainty left, the flexible plan equals the best single-hub commitment and option value is zero.';
+    $('commit-note').textContent = current
+      ? 'The spread is now known. The choice of hub uses this branch; with no uncertainty left, the flexible plan equals the best single-hub commitment and option value is zero.'
+      : 'Value the decision to compare the hub choices under the spread now known.';
   } else if (snap.phase === 'sailing') {
     $('commit-note').textContent =
       'Handling is fixed for this leg. The next choice opens when the ship reaches the diversion point or the hub.';
@@ -488,17 +656,19 @@ function renderState() {
 }
 
 function renderPlayback() {
-  const snap = state.snapshot;
-  const sailing = snap?.phase === 'sailing';
+  const desired = state.intent.playing;
   const play = $('play');
-  play.textContent = state.playing ? 'Pause' : 'Play';
-  play.disabled = state.busy || (!sailing && !state.playing);
-  $('step').disabled = state.busy || !sailing || state.playing;
-  $('value-now').disabled = state.busy || !snap;
-  $('reset').disabled = state.busy || !snap;
-  $('new-outcome').disabled = state.busy;
-  $('speed').disabled = state.busy;
-  $('play').setAttribute('aria-pressed', String(state.playing));
+  play.textContent = desired ? 'Pause' : 'Play';
+  play.disabled = desired ? false : !canAdvance(state);
+  $('step').disabled = !canAdvance(state) || desired;
+  $('value-now').disabled = !canValue(state);
+  $('reset').disabled = !canReplace(state);
+  $('new-outcome').disabled = !canReplace(state);
+  $('speed').disabled = false;
+  for (const id of ['spread', 'prob', 'fuel-price']) {
+    $(id).disabled = !canReplace(state);
+  }
+  $('play').setAttribute('aria-pressed', String(desired));
 }
 
 function renderDecision() {
@@ -506,13 +676,7 @@ function renderDecision() {
   const snap = state.snapshot;
   const valuation = currentValuation();
   const decision = valuation?.decision;
-  if (
-    !snap ||
-    snap.phase !== 'decision' ||
-    !snap.valuation_is_current ||
-    !decision ||
-    decision.at_hub
-  ) {
+  if (!canChoose(state) || !snap || !decision) {
     panel.hidden = true;
     return;
   }
@@ -536,7 +700,7 @@ function renderDecision() {
     const value = document.createElement('strong');
     value.textContent = formatMoney(alternative.value);
     button.append(label, value);
-    button.disabled = state.busy;
+    button.disabled = !canChoose(state);
     button.addEventListener('click', () => chooseAction(alternative.action));
     container.appendChild(button);
   }
@@ -685,7 +849,9 @@ function renderHubValues() {
 function renderMapSub() {
   const snap = state.snapshot;
   if (!snap) {
-    $('map-sub').textContent = 'Loading the simulated voyage…';
+    $('map-sub').textContent = state.error
+      ? 'No confirmed voyage.'
+      : 'Loading the simulated voyage…';
     return;
   }
   if (snap.phase === 'decision') {
@@ -864,34 +1030,28 @@ function renderMap() {
 
 function wireControls() {
   $('spread').addEventListener('change', (event) => {
-    state.controls.spread = Number(event.target.value);
+    state.intent.draft.spread = Number(event.target.value);
     updateControlOutputs();
-    startNewVoyage();
+    replaceVoyage();
   });
   $('prob').addEventListener('change', (event) => {
-    state.controls.probability = Number(event.target.value);
+    state.intent.draft.probability = Number(event.target.value);
     updateControlOutputs();
-    startNewVoyage();
+    replaceVoyage();
   });
   $('fuel-price').addEventListener('change', (event) => {
-    state.controls.fuel = Number(event.target.value);
+    state.intent.draft.fuel = Number(event.target.value);
     updateControlOutputs();
-    startNewVoyage();
+    replaceVoyage();
   });
   $('play').addEventListener('click', togglePlayback);
-  $('step').addEventListener('click', async () => {
-    if (state.playing) {
-      stopPlayback();
-      renderPlayback();
-    }
-    await advanceOnce();
-  });
+  $('step').addEventListener('click', () => advanceOnce());
   $('value-now').addEventListener('click', () => refreshValue());
-  $('reset').addEventListener('click', () => startNewVoyage());
+  $('reset').addEventListener('click', () => replaceVoyage());
   $('new-outcome').addEventListener('click', () => {
-    state.seed = (state.seed + 1) % 1000000;
+    state.intent.seed = (state.intent.seed + 1) % 1000000;
     updateControlOutputs();
-    startNewVoyage();
+    replaceVoyage();
   });
   $('speed').addEventListener('change', (event) => {
     state.speed = Number(event.target.value);
@@ -904,6 +1064,13 @@ function wireControls() {
     state.view = 'world';
     renderMap();
   });
+}
+
+function reportIdleFailure(error) {
+  if (state.operation !== null) return;
+  state.error = messageOf(error);
+  state.unconfirmed = state.result !== null;
+  render();
 }
 
 function startWorker() {
@@ -920,14 +1087,14 @@ function startWorker() {
     const error = new Error(event.message || 'browser worker failed');
     for (const request of pending.values()) request.reject(error);
     pending.clear();
-    setError(error);
+    reportIdleFailure(error);
   };
 }
 
 async function main() {
   svgMapInit();
   wireControls();
-  setBusy(true, 'Loading the simulated voyage…');
+  render();
 
   const response = await fetch(new URL('./cases/demo.json', import.meta.url));
   if (!response.ok) {
@@ -936,7 +1103,11 @@ async function main() {
   state.template = await response.json();
   readControlsFromTemplate(state.template);
   startWorker();
-  await startNewVoyage();
+  replaceVoyage();
 }
 
-main().catch((error) => setError(error));
+main().catch((error) => {
+  state.operation = null;
+  state.error = messageOf(error);
+  render();
+});
